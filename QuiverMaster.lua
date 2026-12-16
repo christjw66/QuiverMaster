@@ -574,14 +574,24 @@ local function CreateOptionsPanel()
         _G[sliderName .. "High"]:SetText(formatFunc(maxVal))
 
         local valueText = _G[sliderName .. "Text"]
+        local function UpdateLabel(val)
+            valueText:SetText(label .. ": " .. formatFunc(val))
+        end
+
+        slider.SyncDisplay = function(self, val)
+            self:SetValue(val)
+            UpdateLabel(val)
+        end
+
         slider:SetScript("OnValueChanged", function(self, value)
+            value = math.floor((value / step) + 0.5) * step
             if step < 1 then
-                value = math.floor(value * 100 + 0.5) / 100
+                value = tonumber(format("%.2f", value))
             else
                 value = math.floor(value + 0.5)
             end
             QuiverMasterDB[key] = value
-            valueText:SetText(label .. ": " .. formatFunc(value))
+            UpdateLabel(value)
             if onChange then onChange(value) end
         end)
 
@@ -645,7 +655,7 @@ local function CreateOptionsPanel()
             if widget:IsObjectType("CheckButton") then
                 widget:SetChecked(val)
             elseif widget:IsObjectType("Slider") then
-                widget:SetValue(val)
+                widget:SyncDisplay(val)
             end
         end
     end
