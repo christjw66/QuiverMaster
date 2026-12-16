@@ -17,6 +17,8 @@ local defaults = {
     autoEquip = true,
     autoShuffle = true,
     autoRestock = true,
+    restockQuiverCap = nil,
+    restockOverflowStacks = 0,
     hud = true,
     locked = false,
     hudScale = 1.0,
@@ -53,14 +55,53 @@ local function GetWeaponAmmoKind()
     return nil
 end
 
+local function GetEquippedBagFamily(bag)
+    if bag < 1 or bag > (NUM_BAG_SLOTS or 4) then return 0 end
+    local invID = (C_Container and C_Container.ContainerIDToInventoryID)
+        and C_Container.ContainerIDToInventoryID(bag)
+        or (ContainerIDToInventoryID and ContainerIDToInventoryID(bag))
+    local bagItemID = invID and GetInventoryItemID("player", invID)
+    if not bagItemID then return 0 end
+    if C_Item and C_Item.GetItemFamily then
+        return C_Item.GetItemFamily(bagItemID) or 0
+    elseif GetItemFamily then
+        return GetItemFamily(bagItemID) or 0
+    end
+    return 0
+end
+
 local function IsQuiverBag(bag, kind)
-    if bag < 1 or bag > (NUM_BAG_SLOTS or 4) then return false end
-    local numSlots = C_Container.GetContainerNumSlots(bag) or 0
-    if numSlots == 0 then return false end
-    local _, family = C_Container.GetContainerNumFreeSlots(bag)
-    if not family or family % 4 == 0 then return false end
+    local family = GetEquippedBagFamily(bag)
+    if family == 0 then return false end
     local wanted = (kind == ARROW and 1) or (kind == BULLET and 2) or 3
-    return wanted == 3 or (family % (wanted * 2) >= wanted)
+    return bit.band(family, wanted) ~= 0
+end
+
+local function GetFreeSlotBreakdown(kind)
+    local freeQuiverSlots, freeGeneralSlots = 0, 0
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        local free = C_Container.GetContainerNumFreeSlots(bag) or 0
+        if IsQuiverBag(bag, kind) then
+            freeQuiverSlots = freeQuiverSlots + free
+        elseif bag == 0 or GetEquippedBagFamily(bag) == 0 then
+            freeGeneralSlots = freeGeneralSlots + free
+        end
+    end
+    return freeQuiverSlots, freeGeneralSlots
+end
+
+local function GetEquippedQuiverSlots()
+    local kind = GetWeaponAmmoKind()
+    local slots = 0
+    for bag = 1, (NUM_BAG_SLOTS or 4) do
+        local family = GetEquippedBagFamily(bag)
+        if family ~= 0 then
+            if not kind or IsQuiverBag(bag, kind) then
+                slots = slots + (C_Container.GetContainerNumSlots(bag) or 0)
+            end
+        end
+    end
+    return slots > 0 and slots or 18
 end
 
 local function GetAmmoState()
@@ -290,12 +331,24 @@ local function RestockAmmoFromVendor()
     local kind = GetWeaponAmmoKind()
     if not kind then return end
 
-    local total, _, _, _, totalSlots, highestOwnedLevel = GetAmmoState()
+    local total, _, inBags, _, totalSlots, highestOwnedLevel = GetAmmoState()
     if not total or totalSlots == 0 then return end
 
-    local maxCapacity = totalSlots * 200
-    local needed = maxCapacity - total
-    if needed <= 0 then return end
+    local quiverCapSetting = QuiverMasterDB.restockQuiverCap
+    if quiverCapSetting == nil then quiverCapSetting = totalSlots end
+    local overflowSetting = QuiverMasterDB.restockOverflowStacks or 0
+
+    local quiverTargetStacks = math.min(quiverCapSetting, totalSlots)
+    if quiverTargetStacks <= 0 and overflowSetting <= 0 then return end
+
+    local _, freeGeneralSlots = GetFreeSlotBreakdown(kind)
+    local stackCap = 200
+    local currentBagStacks = math.ceil((inBags or 0) / stackCap)
+    local allowedOverflowStacks = math.min(overflowSetting, currentBagStacks + freeGeneralSlots)
+
+    local targetRounds = (quiverTargetStacks + allowedOverflowStacks) * stackCap
+    local roundsNeeded = targetRounds - total
+    if roundsNeeded <= 0 then return end
 
     local playerLevel = UnitLevel("player") or 1
     local bestMerchant
@@ -305,17 +358,31 @@ local function RestockAmmoFromVendor()
         if itemID then
             local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(itemID)
             if classID == PROJECTILE and subClassID == kind then
-                local _, _, price, stackSize, numAvailable, isUsable = GetMerchantItemInfo(i)
-                local _, _, _, itemLevel, minLevel = C_Item.GetItemInfo(itemID)
-                if isUsable and itemLevel and (minLevel or 0) <= playerLevel and (numAvailable == -1 or numAvailable > 0) then
+                local stackSize, numAvailable, isUsable = 200, -1, true
+                if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+                    local info = C_MerchantFrame.GetItemInfo(i)
+                    if info then
+                        stackSize = info.stackSize or 200
+                        numAvailable = info.numAvailable
+                        isUsable = info.isUsable
+                    end
+                elseif GetMerchantItemInfo then
+                    local _, _, _, s, n, u = GetMerchantItemInfo(i)
+                    stackSize = s or 200
+                    numAvailable = n
+                    isUsable = u
+                end
+
+                local itemName, itemLink, _, itemLevel, minLevel = C_Item.GetItemInfo(itemID)
+                itemLevel = itemLevel or minLevel or 0
+                if (isUsable ~= false) and (minLevel or 0) <= playerLevel and (numAvailable == nil or numAvailable == -1 or numAvailable > 0) then
                     if not bestMerchant or itemLevel > bestMerchant.itemLevel then
                         bestMerchant = {
                             index = i,
                             id = itemID,
-                            price = price or 0,
-                            stackSize = stackSize or 200,
+                            name = itemLink or itemName or GetMerchantItemLink(i) or "ammo",
+                            stackSize = stackSize,
                             itemLevel = itemLevel,
-                            maxStack = C_Item.GetItemMaxStackSizeByID(itemID) or 200,
                         }
                     end
                 end
@@ -325,23 +392,21 @@ local function RestockAmmoFromVendor()
 
     if not bestMerchant then return end
 
-    if highestOwnedLevel and highestOwnedLevel > bestMerchant.itemLevel then
-        print("|cff33ff66QuiverMaster:|r Skipped vendor restock (you carry higher-level AH/crafted ammo).")
+    if highestOwnedLevel and bestMerchant.itemLevel > 0 and highestOwnedLevel > bestMerchant.itemLevel
+        and quiverCapSetting >= totalSlots then
+        print("|cff33ff66QuiverMaster:|r Skipped vendor restock (carrying higher-level AH/crafted ammo).")
         return
     end
 
-    local toBuy = needed
-    local bought = 0
-    while toBuy > 0 do
-        local qty = math.min(toBuy, bestMerchant.maxStack)
-        BuyMerchantItem(bestMerchant.index, qty)
-        bought = bought + qty
-        toBuy = toBuy - qty
+    local maxBatch = bestMerchant.stackSize or 200
+    local remaining = roundsNeeded
+    while remaining > 0 do
+        local batch = math.min(remaining, maxBatch)
+        BuyMerchantItem(bestMerchant.index, batch)
+        remaining = remaining - batch
     end
 
-    if bought > 0 then
-        print(format("|cff33ff66QuiverMaster:|r Restocked %d ammo to fill quiver (%d/%d).", bought, total + bought, maxCapacity))
-    end
+    print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (up to %d).", roundsNeeded, bestMerchant.name, targetRounds))
 end
 
 local function ShuffleOverflowToQuiver()
@@ -512,7 +577,6 @@ local function CreateHUD()
     hudFrame.text:SetPoint("CENTER", 0, 0)
 end
 
-
 local function CreateOptionsPanel()
     local panel = CreateFrame("Frame", "QuiverMasterOptionsPanel")
     panel.name = "QuiverMaster"
@@ -530,7 +594,7 @@ local function CreateOptionsPanel()
 
     local function AddCheckbox(label, tooltip, key, onChange)
         local cb = CreateFrame("CheckButton", nil, panel, "InterfaceOptionsCheckButtonTemplate")
-        cb:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 0, lastAnchor == subtitle and -18 or -8)
+        cb:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 0, lastAnchor == subtitle and -14 or -5)
         cb.Text:SetText(label)
         cb.tooltipText = label
         cb.tooltipRequirement = tooltip
@@ -557,21 +621,24 @@ local function CreateOptionsPanel()
     AddCheckbox("Auto-Shuffle Overflow into Quiver", "Consolidates partial stacks and moves ammo from general bags into open quiver slots.", "autoShuffle", function(val)
         if val then QueueShuffle() end
     end)
-    AddCheckbox("Auto-Restock Ammo at Vendors", "Automatically buys ammo to fill your quiver when talking to a merchant (skips if you carry higher-level AH/crafted ammo).", "autoRestock")
+    AddCheckbox("Auto-Restock Ammo at Vendors", "Automatically buys ammo to fill your quiver when talking to a merchant.", "autoRestock")
 
-    local sliderCounter = 0
+        local sliderCounter = 0
+
     local function AddSlider(label, key, minVal, maxVal, step, formatFunc, onChange, offsetY)
         sliderCounter = sliderCounter + 1
         local sliderName = "QuiverMasterSlider" .. sliderCounter
         local slider = CreateFrame("Slider", sliderName, panel, "OptionsSliderTemplate")
-        slider:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 4, offsetY or -28)
+        slider:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 4, offsetY or -26)
         slider:SetWidth(240)
         slider:SetMinMaxValues(minVal, maxVal)
         slider:SetValueStep(step)
         slider:SetObeyStepOnDrag(true)
 
         _G[sliderName .. "Low"]:SetText(formatFunc(minVal))
-        _G[sliderName .. "High"]:SetText(formatFunc(maxVal))
+        slider.highText = _G[sliderName .. "High"]
+        slider.highText:SetText(formatFunc(maxVal))
+        slider.formatFunc = formatFunc
 
         local valueText = _G[sliderName .. "Text"]
         local function UpdateLabel(val)
@@ -600,10 +667,19 @@ local function CreateOptionsPanel()
         return slider
     end
 
-    AddSlider("HUD Scale", "hudScale", 0.5, 2.0, 0.05, function(v) return format("%.2fx", v) end, function() ApplyHUDSettings() end, -26)
-    AddSlider("Ammo Reminder Threshold", "warnAt", 100, 1200, 50, function(v) return tostring(v) end, nil, -32)
-    AddSlider("Low Ammo Warning Threshold", "lowAt", 50, 800, 25, function(v) return tostring(v) end, nil, -32)
-    AddSlider("Critical Ammo Warning Threshold", "criticalAt", 10, 400, 10, function(v) return tostring(v) end, nil, -32)
+    AddSlider("Vendor Restock Cap (Quiver Stacks)", "restockQuiverCap", 0, 18, 1, function(v)
+        local maxSlots = GetEquippedQuiverSlots()
+        if v == 0 then return "0 (Off)" end
+        if v >= maxSlots then return format("%d (Full Quiver - %d rounds)", maxSlots, maxSlots * 200) end
+        return format("%d stacks (%d rounds)", v, v * 200)
+    end, nil, -20)
+    AddSlider("Overflow Vendor Restock (Bag Stacks)", "restockOverflowStacks", 0, 10, 1, function(v)
+        return v == 0 and "0 (Quiver Only)" or format("+%d stacks (%d rounds)", v, v * 200)
+    end, nil, -22)
+    AddSlider("HUD Scale", "hudScale", 0.5, 2.0, 0.05, function(v) return format("%.2fx", v) end, function() ApplyHUDSettings() end, -22)
+    AddSlider("Ammo Reminder Threshold", "warnAt", 100, 1200, 50, function(v) return tostring(v) end, nil, -22)
+    AddSlider("Low Ammo Warning Threshold", "lowAt", 50, 800, 25, function(v) return tostring(v) end, nil, -22)
+    AddSlider("Critical Ammo Warning Threshold", "criticalAt", 10, 400, 10, function(v) return tostring(v) end, nil, -22)
 
     local previewTimer
     local function PreviewThresholdWarning(resetFlag)
@@ -626,7 +702,7 @@ local function CreateOptionsPanel()
 
     local resetBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     resetBtn:SetSize(150, 24)
-    resetBtn:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", -4, -24)
+    resetBtn:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", -4, -22)
     resetBtn:SetText("Reset HUD Position")
     resetBtn:SetScript("OnClick", function()
         QuiverMasterDB.point = { "CENTER", "UIParent", "CENTER", 0, -180 }
@@ -644,12 +720,29 @@ local function CreateOptionsPanel()
         end
         ApplyHUDSettings()
         UpdateTrackingAndHUD()
+        QuiverMasterDB.restockQuiverCap = GetEquippedQuiverSlots()
         panel:Refresh()
         print("|cff33ff66QuiverMaster:|r All settings reset to defaults.")
     end)
 
     function panel:Refresh()
         if not QuiverMasterDB then return end
+        local maxQuiver = GetEquippedQuiverSlots()
+        local capSlider = controls.restockQuiverCap
+        if capSlider then
+            local prevMax = capSlider.lastMax or maxQuiver
+            if QuiverMasterDB.restockQuiverCap == nil or QuiverMasterDB.restockQuiverCap >= prevMax then
+                QuiverMasterDB.restockQuiverCap = maxQuiver
+            elseif QuiverMasterDB.restockQuiverCap > maxQuiver then
+                QuiverMasterDB.restockQuiverCap = maxQuiver
+            end
+            capSlider.lastMax = maxQuiver
+            capSlider:SetMinMaxValues(0, maxQuiver)
+            if capSlider.highText then
+                capSlider.highText:SetText(tostring(maxQuiver))
+            end
+        end
+
         for key, widget in pairs(controls) do
             local val = QuiverMasterDB[key]
             if widget:IsObjectType("CheckButton") then
