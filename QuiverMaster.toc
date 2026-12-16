@@ -1,0 +1,9 @@
+﻿## Interface: 16001
+## Title: QuiverMaster
+## Notes: Auto-equips best ammo, sorts overflow into quivers, restocks at vendors, and displays an ammo HUD.
+## Author: WOWdr
+## Version: @project-version@
+## SavedVariables: QuiverMasterDB
+## X-Curse-Project-ID: 1878803
+
+QuiverMaster.lua
