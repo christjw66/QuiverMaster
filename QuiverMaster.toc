@@ -1,4 +1,4 @@
-﻿## Interface: 16001
+﻿## Interface: 11509
 ## Title: QuiverMaster
 ## Notes: Auto-equips best ammo, sorts overflow into quivers, restocks at vendors, and displays an ammo HUD.
 ## Author: WOWdr
