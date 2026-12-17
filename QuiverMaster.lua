@@ -26,6 +26,8 @@ local defaults = {
     hud = true,
     locked = false,
     hudScale = 1.0,
+    hudTheme = "classic",
+
     warnAt = 400,
     lowAt = 200,
     criticalAt = 50,
@@ -45,7 +47,154 @@ local warned50 = false
 local hudFrame
 local optionsCategoryID
 local optionsPanel
+local themesCategoryID
+local themesPanel
 local UpdateTrackingAndHUD
+
+local HUD_THEMES = {
+    {
+        key = "classic",
+        name = "Classic",
+        tag = "Default",
+        desc = "Crisp dark background with a clean 1px silver hairline border.",
+        bg = { 0.05, 0.05, 0.05, 0.88 },
+        border = { 0.55, 0.55, 0.55, 0.95 },
+        inner = nil,
+    },
+    {
+        key = "blackmodern",
+        name = "Black Modern",
+        tag = "Modern",
+        desc = "Pitch-black glass fill with razor-sharp black edges and subtle inner bevel.",
+        bg = { 0.01, 0.01, 0.01, 0.94 },
+        border = { 0.00, 0.00, 0.00, 1.00 },
+        inner = { 0.22, 0.22, 0.24, 0.80 },
+    },
+    {
+        key = "slate",
+        name = "Slate",
+        tag = "Modern",
+        desc = "Cool graphite glass fill with steel hairline borders.",
+        bg = { 0.09, 0.11, 0.14, 0.92 },
+        border = { 0.36, 0.42, 0.50, 0.95 },
+        inner = nil,
+    },
+    {
+        key = "hunter",
+        name = "Hunter Green",
+        tag = "Class",
+        desc = "Dark forest-charcoal fill accented with a Hunter class-green border.",
+        bg = { 0.04, 0.08, 0.04, 0.90 },
+        border = { 0.67, 0.83, 0.45, 0.95 },
+        inner = nil,
+    },
+    {
+        key = "leather",
+        name = "Quiver Leather",
+        tag = "Fantasy",
+        desc = "Warm dark-brown leather fill framed by a burnished gold-bronze border.",
+        bg = { 0.14, 0.09, 0.05, 0.92 },
+        border = { 0.72, 0.54, 0.24, 0.95 },
+        inner = nil,
+    },
+    {
+        key = "borderless",
+        name = "Borderless",
+        tag = "Minimal",
+        desc = "Translucent shadow pill with zero outer border for pure floating text.",
+        bg = { 0.00, 0.00, 0.00, 0.48 },
+        border = { 0.00, 0.00, 0.00, 0.00 },
+        inner = nil,
+    },
+}
+
+local function GetThemeConfig(key)
+    for _, t in ipairs(HUD_THEMES) do
+        if t.key == key then return t end
+    end
+    return HUD_THEMES[1]
+end
+
+local function ApplyPillVisuals(frame, theme, borderOverride)
+    if not frame then return end
+    if not frame.qmBg then
+        frame.qmBg = frame:CreateTexture(nil, "BACKGROUND")
+        frame.qmBg:SetAllPoints()
+    end
+    frame.qmBg:SetColorTexture(unpack(theme.bg))
+
+    if not frame.qmBorders then
+        frame.qmBorders = {
+            top = frame:CreateTexture(nil, "BORDER"),
+            bottom = frame:CreateTexture(nil, "BORDER"),
+            left = frame:CreateTexture(nil, "BORDER"),
+            right = frame:CreateTexture(nil, "BORDER"),
+        }
+        frame.qmBorders.top:SetPoint("TOPLEFT", 0, 0)
+        frame.qmBorders.top:SetPoint("TOPRIGHT", 0, 0)
+        frame.qmBorders.top:SetHeight(1)
+        frame.qmBorders.bottom:SetPoint("BOTTOMLEFT", 0, 0)
+        frame.qmBorders.bottom:SetPoint("BOTTOMRIGHT", 0, 0)
+        frame.qmBorders.bottom:SetHeight(1)
+        frame.qmBorders.left:SetPoint("TOPLEFT", 0, 0)
+        frame.qmBorders.left:SetPoint("BOTTOMLEFT", 0, 0)
+        frame.qmBorders.left:SetWidth(1)
+        frame.qmBorders.right:SetPoint("TOPRIGHT", 0, 0)
+        frame.qmBorders.right:SetPoint("BOTTOMRIGHT", 0, 0)
+        frame.qmBorders.right:SetWidth(1)
+    end
+
+    local b = borderOverride or theme.border
+    for _, tex in pairs(frame.qmBorders) do
+        tex:SetColorTexture(b[1], b[2], b[3], b[4])
+    end
+
+    if not frame.qmInnerBorders then
+        frame.qmInnerBorders = {
+            top = frame:CreateTexture(nil, "BORDER", nil, 1),
+            bottom = frame:CreateTexture(nil, "BORDER", nil, 1),
+            left = frame:CreateTexture(nil, "BORDER", nil, 1),
+            right = frame:CreateTexture(nil, "BORDER", nil, 1),
+        }
+        frame.qmInnerBorders.top:SetPoint("TOPLEFT", 1, -1)
+        frame.qmInnerBorders.top:SetPoint("TOPRIGHT", -1, -1)
+        frame.qmInnerBorders.top:SetHeight(1)
+        frame.qmInnerBorders.bottom:SetPoint("BOTTOMLEFT", 1, 1)
+        frame.qmInnerBorders.bottom:SetPoint("BOTTOMRIGHT", -1, 1)
+        frame.qmInnerBorders.bottom:SetHeight(1)
+        frame.qmInnerBorders.left:SetPoint("TOPLEFT", 1, -1)
+        frame.qmInnerBorders.left:SetPoint("BOTTOMLEFT", 1, 1)
+        frame.qmInnerBorders.left:SetWidth(1)
+        frame.qmInnerBorders.right:SetPoint("TOPRIGHT", -1, -1)
+        frame.qmInnerBorders.right:SetPoint("BOTTOMRIGHT", -1, 1)
+        frame.qmInnerBorders.right:SetWidth(1)
+    end
+
+    if theme.inner then
+        for _, tex in pairs(frame.qmInnerBorders) do
+            tex:Show()
+            tex:SetColorTexture(unpack(theme.inner))
+        end
+    else
+        for _, tex in pairs(frame.qmInnerBorders) do
+            tex:Hide()
+        end
+    end
+end
+
+local function ApplyAllHUDThemes()
+    local theme = GetThemeConfig(QuiverMasterDB and QuiverMasterDB.hudTheme or "classic")
+    ApplyPillVisuals(hudFrame, theme)
+    if hudFrame and hudFrame.swapBtn then
+        ApplyPillVisuals(hudFrame.swapBtn, theme)
+    end
+    if hudFrame and hudFrame.alertBar and not hudFrame.alertBar.activeColor then
+        ApplyPillVisuals(hudFrame.alertBar, theme)
+    end
+    if themesPanel and themesPanel:IsShown() then
+        themesPanel:Refresh()
+    end
+end
 
 local function InCombat()
     return UnitAffectingCombat("player") or InCombatLockdown()
@@ -480,45 +629,16 @@ local function CheckAmmoWarnings(total, timeStr)
 end
 
 local function SetPillBorderColor(frame, r, g, b, a)
-    if not frame or not frame.borders then return end
-    for _, edge in ipairs(frame.borders) do
-        edge:SetColorTexture(r, g, b, a or 0.95)
+    if not frame or not frame.qmBorders then return end
+    for _, tex in pairs(frame.qmBorders) do
+        tex:SetColorTexture(r, g, b, a or 0.95)
     end
 end
 
 local function ApplyHUDStyle(frame, borderR, borderG, borderB, borderA)
     if not frame then return end
-    if not frame.bgTex then
-        local bg = frame:CreateTexture(nil, "BACKGROUND")
-        bg:SetPoint("TOPLEFT", 1, -1)
-        bg:SetPoint("BOTTOMRIGHT", -1, 1)
-        bg:SetColorTexture(0.05, 0.05, 0.05, 0.85)
-        frame.bgTex = bg
-    end
-    if not frame.borders then
-        local top = frame:CreateTexture(nil, "BORDER")
-        top:SetHeight(1)
-        top:SetPoint("TOPLEFT", 0, 0)
-        top:SetPoint("TOPRIGHT", 0, 0)
-
-        local bottom = frame:CreateTexture(nil, "BORDER")
-        bottom:SetHeight(1)
-        bottom:SetPoint("BOTTOMLEFT", 0, 0)
-        bottom:SetPoint("BOTTOMRIGHT", 0, 0)
-
-        local left = frame:CreateTexture(nil, "BORDER")
-        left:SetWidth(1)
-        left:SetPoint("TOPLEFT", 0, -1)
-        left:SetPoint("BOTTOMLEFT", 0, 1)
-
-        local right = frame:CreateTexture(nil, "BORDER")
-        right:SetWidth(1)
-        right:SetPoint("TOPRIGHT", 0, -1)
-        right:SetPoint("BOTTOMRIGHT", 0, 1)
-
-        frame.borders = { top, bottom, left, right }
-    end
-    SetPillBorderColor(frame, borderR or 0.45, borderG or 0.45, borderB or 0.45, borderA or 0.95)
+    local theme = GetThemeConfig(QuiverMasterDB and QuiverMasterDB.hudTheme or "classic")
+    ApplyPillVisuals(frame, theme, borderR and { borderR, borderG, borderB, borderA or 0.95 } or nil)
 end
 
 local function ApplyHUDSettings()
@@ -527,6 +647,7 @@ local function ApplyHUDSettings()
     local p = QuiverMasterDB.point or defaults.point
     hudFrame:ClearAllPoints()
     hudFrame:SetPoint(p[1], _G[p[2]] or UIParent, p[3], p[4], p[5])
+    ApplyAllHUDThemes()
 end
 
 local function FormatInlineIcon(icon)
@@ -607,8 +728,9 @@ UpdateTrackingAndHUD = function()
             if hint then
                 SetPillBorderColor(hudFrame.swapBtn, 1.0, 0.78, 0.1, 1.0)
             else
-                SetPillBorderColor(hudFrame.swapBtn, 0.65, 0.65, 0.65, 0.95)
+                ApplyPillVisuals(hudFrame.swapBtn, GetThemeConfig(QuiverMasterDB.hudTheme or "classic"))
             end
+
             hudFrame.swapBtn:Show()
         else
             hudFrame.swapBtn:Hide()
@@ -1313,12 +1435,129 @@ local function CreateOptionsPanel()
 
     panel:SetScript("OnShow", function(self) self:Refresh() end)
 
+    local mainCategory
     if Settings and Settings.RegisterCanvasLayoutCategory then
-        local category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
-        Settings.RegisterAddOnCategory(category)
-        optionsCategoryID = category:GetID()
+        mainCategory = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+        Settings.RegisterAddOnCategory(mainCategory)
+        optionsCategoryID = mainCategory:GetID()
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
+    end
+
+    local tPanel = CreateFrame("Frame", "QuiverMasterThemesPanel")
+    tPanel.name = "Themes"
+    tPanel.parent = "QuiverMaster"
+    themesPanel = tPanel
+
+    local tTitle = tPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    tTitle:SetPoint("TOPLEFT", 16, -16)
+    tTitle:SetText("QuiverMaster — HUD Themes")
+
+    local tSub = tPanel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    tSub:SetPoint("TOPLEFT", tTitle, "BOTTOMLEFT", 0, -6)
+    tSub:SetText("Click a style card to apply it to your ammo HUD and alert banner.")
+
+    local cards = {}
+    local cardW, cardH = 285, 118
+    local gapX, gapY = 16, 14
+
+    for idx, theme in ipairs(HUD_THEMES) do
+        local col = (idx - 1) % 2
+        local row = math.floor((idx - 1) / 2)
+
+        local card = CreateFrame("Button", nil, tPanel)
+        card:SetSize(cardW, cardH)
+        card:SetPoint("TOPLEFT", tSub, "BOTTOMLEFT", col * (cardW + gapX), -14 - row * (cardH + gapY))
+        ApplyPillVisuals(card, {
+            bg = { 0.08, 0.08, 0.09, 0.85 },
+            border = { 0.30, 0.30, 0.32, 0.90 },
+        })
+
+        local nameText = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        nameText:SetPoint("TOPLEFT", 12, -10)
+        nameText:SetText(theme.name)
+
+        local badgeText = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        badgeText:SetPoint("TOPRIGHT", -12, -11)
+        card.badgeText = badgeText
+
+        local preview = CreateFrame("Frame", nil, card)
+        preview:SetSize(215, 26)
+        preview:SetPoint("TOP", 0, -34)
+        ApplyPillVisuals(preview, theme)
+
+        local prevLabel = preview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        prevLabel:SetPoint("LEFT", 10, 0)
+        prevLabel:SetText("Ammo: |cff33ff662617|r |T132382:14:14:0:0:64:64:5:59:5:59|t  |cff666666|||r  |cffffcc00600|r |T132384:14:14:0:0:64:64:5:59:5:59|t")
+
+        local prevSwap = CreateFrame("Frame", nil, preview)
+        prevSwap:SetSize(20, 20)
+        prevSwap:SetPoint("RIGHT", -4, 0)
+        ApplyPillVisuals(prevSwap, theme)
+        local prevSwapTex = prevSwap:CreateTexture(nil, "ARTWORK")
+        prevSwapTex:SetPoint("TOPLEFT", 2, -2)
+        prevSwapTex:SetPoint("BOTTOMRIGHT", -2, 2)
+        prevSwapTex:SetTexture(132384)
+        prevSwapTex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+        local descText = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        descText:SetPoint("TOPLEFT", 12, -68)
+        descText:SetPoint("BOTTOMRIGHT", -12, 8)
+        descText:SetJustifyH("LEFT")
+        descText:SetJustifyV("TOP")
+        descText:SetWordWrap(true)
+        descText:SetTextColor(0.75, 0.75, 0.78)
+        descText:SetText(theme.desc)
+
+        card:SetScript("OnClick", function()
+            QuiverMasterDB.hudTheme = theme.key
+            ApplyAllHUDThemes()
+        end)
+        card:SetScript("OnEnter", function(self)
+            if QuiverMasterDB.hudTheme ~= theme.key then
+                ApplyPillVisuals(self, {
+                    bg = { 0.12, 0.12, 0.14, 0.92 },
+                    border = { 0.65, 0.65, 0.70, 1.0 },
+                })
+            end
+        end)
+        card:SetScript("OnLeave", function()
+            tPanel:Refresh()
+        end)
+
+        cards[theme.key] = card
+    end
+
+    function tPanel:Refresh()
+        local active = (QuiverMasterDB and QuiverMasterDB.hudTheme) or "classic"
+        for _, theme in ipairs(HUD_THEMES) do
+            local card = cards[theme.key]
+            if card then
+                if theme.key == active then
+                    ApplyPillVisuals(card, {
+                        bg = { 0.12, 0.11, 0.07, 0.95 },
+                        border = { 1.0, 0.82, 0.0, 1.0 },
+                    })
+                    card.badgeText:SetText("|cffffd100IN USE|r")
+                else
+                    ApplyPillVisuals(card, {
+                        bg = { 0.08, 0.08, 0.09, 0.85 },
+                        border = { 0.30, 0.30, 0.32, 0.90 },
+                    })
+                    card.badgeText:SetText("|cff888888" .. theme.tag .. "|r")
+                end
+            end
+        end
+    end
+
+    tPanel:SetScript("OnShow", function(self) self:Refresh() end)
+
+    if Settings and Settings.RegisterCanvasLayoutSubcategory and mainCategory then
+        local subCat = Settings.RegisterCanvasLayoutSubcategory(mainCategory, tPanel, tPanel.name)
+        Settings.RegisterAddOnCategory(subCat)
+        themesCategoryID = subCat:GetID()
+    elseif InterfaceOptions_AddCategory then
+        InterfaceOptions_AddCategory(tPanel)
     end
 end
 
@@ -1385,6 +1624,13 @@ SlashCmdList["QUIVERMASTER"] = function(msg)
     msg = (msg or ""):lower():trim()
     if msg == "" or msg == "options" or msg == "config" or msg == "settings" then
         OpenOptionsPanel()
+    elseif msg == "themes" or msg == "theme" then
+        if Settings and Settings.OpenToCategory and themesCategoryID then
+            Settings.OpenToCategory(themesCategoryID)
+        elseif InterfaceOptionsFrame_OpenToCategory then
+            InterfaceOptionsFrame_OpenToCategory("Themes")
+            InterfaceOptionsFrame_OpenToCategory("Themes")
+        end
     elseif msg == "lock" then
         QuiverMasterDB.locked = not QuiverMasterDB.locked
         print("|cff33ff66QuiverMaster:|r HUD " .. (QuiverMasterDB.locked and "locked." or "unlocked (drag to move)."))
