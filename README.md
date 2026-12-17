@@ -1,15 +1,16 @@
 ﻿# QuiverMaster
 
-**QuiverMaster** is a lightweight, zero-dependency ammo management addon for **World of Warcraft Classic** Hunters. It keeps your best ammo equipped, organizes your quiver automatically, restocks at vendors, and gives you a clean on-screen HUD tracking remaining rounds and estimated combat time left.
+**QuiverMaster** is a lightweight, zero-dependency ammo management addon for **World of Warcraft Classic** Hunters. It keeps your best ammo equipped, organizes your quiver automatically, restocks exact rounds at vendors, and gives you a clean on-screen HUD tracking remaining ammo and estimated combat time left.
 
 ## Features
 
 * **Auto-Equip Best Ammo:** Automatically equips the highest item-level usable arrows or bullets in your bags (safely respecting combat lockdowns and swapping immediately if your active stack runs out).
-* **Auto-Shuffle Overflow into Quiver:** Consolidates partial stacks of identical ammo and moves loose stacks from general bags into open quiver/ammo pouch slots.
-* **Smart Vendor Auto-Restock:** Automatically tops off your quiver when opening a merchant—while skipping restocks if you are carrying higher-level Auction House or crafted ammo so your gold and bag space stay safe.
+* **Auto-Shuffle Overflow into Quiver:** Consolidates partial stacks of identical ammo and moves loose stacks from general bags into open quiver or ammo pouch slots.
+* **Smart Exact-Round Vendor Auto-Restock:** Automatically buys the exact rounds needed to top off partial and empty stacks when opening a merchant—while skipping restocks if you are carrying higher-level Auction House or crafted ammo so your gold and bag space stay safe.
+* **Dynamic Quiver Cap & Overflow Buffer Sliders:** Set a **Vendor Restock Cap** that automatically scales to your equipped quiver's slot count (or cap at a smaller backup stack count if you run AH/crafted ammo for bosses), plus an **Overflow Vendor Restock** slider (`0`–`10` extra stacks) to store buffer stacks in general bags.
 * **Ammo & Time-Left HUD:** Displays total remaining ammo, quiver vs. main-bag breakdown on hover, and estimated combat time left based on your live shots-per-minute rate.
 * **Customizable Warnings:** Configurable Reminder, Low Ammo, and Critical Ammo alerts with audio cues.
-* **In-Game Options Panel:** Full settings menu under **Options -> AddOns -> QuiverMaster** (or `/qm`) with toggles for every feature, a live **HUD Scale** slider, and threshold sliders.
+* **In-Game Options Panel:** Full settings menu under **Options -> AddOns -> QuiverMaster** (or `/qm`) with toggles for every feature, live sliders, and a **HUD Scale** slider.
 
 ## Installation
 
