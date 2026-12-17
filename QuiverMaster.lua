@@ -1,12 +1,16 @@
 local ADDON_NAME = ...
 local QM = CreateFrame("Frame", "QuiverMasterFrame")
 
+BINDING_HEADER_QUIVERMASTER = "QuiverMaster"
+BINDING_NAME_QUIVERMASTER_SWAP = "Quick-Swap Ammo (Boss / Trash)"
+
 local AMMO_SLOT = 0
 local RANGED_SLOT = 18
 local PROJECTILE = 6
 local ARROW, BULLET = 2, 3
 local BOW, GUN, CROSSBOW = 2, 3, 18
 local HUNTERS_MARK = { [1130] = true, [14323] = true, [14324] = true, [14325] = true }
+local SWAP_MACRO_NAME = "QuiverMasterSwap"
 
 local MIN_USED = 3
 local MIN_SPAN = 5
@@ -41,6 +45,7 @@ local warned200 = false
 local warned50 = false
 local hudFrame
 local optionsCategoryID
+local UpdateTrackingAndHUD
 
 local function InCombat()
     return UnitAffectingCombat("player") or InCombatLockdown()
@@ -109,7 +114,10 @@ local function GetAmmoState()
     local kind = GetWeaponAmmoKind()
     if not kind then return nil end
 
+    local equippedID = GetInventoryItemID("player", AMMO_SLOT)
     local total, inQuiver, inBags = 0, 0, 0
+    local equippedCount, backupCount = 0, 0
+    local equippedIcon, backupIcon = nil, nil
     local filledSlots, totalSlots = 0, 0
     local highestItemLevel = 0
 
@@ -126,11 +134,19 @@ local function GetAmmoState()
                 local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(info.itemID)
                 if classID == PROJECTILE and subClassID == kind then
                     local count = info.stackCount or 1
+                    local icon = C_Item.GetItemIconByID(info.itemID)
                     total = total + count
                     if isQuiver then
                         inQuiver = inQuiver + count
                     else
                         inBags = inBags + count
+                    end
+                    if equippedID and info.itemID == equippedID then
+                        equippedCount = equippedCount + count
+                        equippedIcon = icon or equippedIcon
+                    else
+                        backupCount = backupCount + count
+                        backupIcon = icon or backupIcon
                     end
                     local _, _, _, itemLevel = C_Item.GetItemInfo(info.itemID)
                     if itemLevel and itemLevel > highestItemLevel then
@@ -141,11 +157,19 @@ local function GetAmmoState()
         end
     end
 
-    return total, inQuiver, inBags, filledSlots, totalSlots, highestItemLevel
+    if equippedCount == 0 and total > 0 then
+        equippedCount = total
+        equippedIcon = backupIcon
+        backupCount = 0
+        backupIcon = nil
+    end
+
+    return total, inQuiver, inBags, filledSlots, totalSlots, highestItemLevel, equippedCount, backupCount, equippedIcon, backupIcon
 end
 
 local function EquipBestAmmo(emptyOnly)
-    if not (QuiverMasterDB and QuiverMasterDB.enabled and QuiverMasterDB.autoEquip) then return end
+    if not (QuiverMasterDB and QuiverMasterDB.enabled) then return end
+    if not emptyOnly and not QuiverMasterDB.autoEquip then return end
     if UnitIsDeadOrGhost("player") then return end
     local now = GetTime()
     if now - lastEquipTime < EQUIP_RETRY then return end
@@ -206,6 +230,98 @@ local function EquipBestAmmo(emptyOnly)
     if swappedFromDepleted and best.name then
         print(format("|cff33ff66QuiverMaster:|r Switched to next best ammo: |cffffffff%s|r", best.name))
     end
+end
+
+local function GetNextSwapAmmo()
+    local kind = GetWeaponAmmoKind()
+    if not kind then return nil end
+
+    local playerLevel = UnitLevel("player") or 1
+    local seen = {}
+    local candidates = {}
+
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and info.itemID then
+                local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(info.itemID)
+                if classID == PROJECTILE and subClassID == kind then
+                    local name, link, _, itemLevel, minLevel = C_Item.GetItemInfo(info.itemID)
+                    if itemLevel and (minLevel or 0) <= playerLevel then
+                        if not seen[info.itemID] then
+                            seen[info.itemID] = {
+                                id = info.itemID,
+                                name = link or name or "ammo",
+                                plainName = name or "ammo",
+                                icon = C_Item.GetItemIconByID(info.itemID),
+                                bag = bag,
+                                slot = slot,
+                                itemLevel = itemLevel,
+                                count = info.stackCount or 1,
+                            }
+                            table.insert(candidates, seen[info.itemID])
+                        else
+                            seen[info.itemID].count = seen[info.itemID].count + (info.stackCount or 1)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if #candidates <= 1 then return nil end
+
+    table.sort(candidates, function(a, b)
+        if a.itemLevel ~= b.itemLevel then return a.itemLevel > b.itemLevel end
+        return a.id < b.id
+    end)
+
+    local currentID = GetInventoryItemID("player", AMMO_SLOT)
+    for idx, entry in ipairs(candidates) do
+        if entry.id == currentID then
+            return candidates[(idx % #candidates) + 1]
+        end
+    end
+    return candidates[1]
+end
+
+local function SyncSwapMacro(nextAmmo, createIfMissing)
+    if InCombat() or not GetMacroIndexByName then return nil end
+    local icon = (nextAmmo and nextAmmo.icon) or 132382
+    local body = "/qm swap"
+    local idx = GetMacroIndexByName(SWAP_MACRO_NAME)
+    if idx and idx > 0 then
+        EditMacro(idx, SWAP_MACRO_NAME, icon, body)
+        return idx
+    elseif createIfMissing and CreateMacro then
+        local numGlobal, numPerChar = GetNumMacros()
+        local perChar = (numPerChar or 0) < 18
+        if perChar or (numGlobal or 0) < 120 then
+            return CreateMacro(SWAP_MACRO_NAME, icon, body, perChar)
+        end
+    end
+    return nil
+end
+
+function QuiverMaster_CycleAmmo()
+    if UnitIsDeadOrGhost("player") then return end
+    local nextPick = GetNextSwapAmmo()
+    if not nextPick then
+        print("|cff33ff66QuiverMaster:|r Only one usable ammo type in bags.")
+        return
+    end
+
+    if QuiverMasterDB and QuiverMasterDB.autoEquip then
+        QuiverMasterDB.autoEquip = false
+        print("|cff33ff66QuiverMaster:|r Auto-equip best ammo turned OFF for manual Boss/Trash swap.")
+    end
+
+    lastEquipTime = GetTime()
+    C_Container.PickupContainerItem(nextPick.bag, nextPick.slot)
+    PickupInventoryItem(AMMO_SLOT)
+    if CursorHasItem() then ClearCursor() end
+    C_Timer.After(0.1, UpdateTrackingAndHUD)
+    print(format("|cff33ff66QuiverMaster:|r Equipped %s.", nextPick.name))
 end
 
 local function FormatTimeLeft(minutes)
@@ -276,14 +392,19 @@ local function ApplyHUDSettings()
     hudFrame:SetPoint(p[1], _G[p[2]] or UIParent, p[3], p[4], p[5])
 end
 
-local function UpdateTrackingAndHUD()
+local function FormatInlineIcon(icon)
+    if not icon then return "" end
+    return format(" |T%s:14:14:0:0:64:64:5:59:5:59|t", tostring(icon))
+end
+
+UpdateTrackingAndHUD = function()
     if not hudFrame then return end
     if not (QuiverMasterDB and QuiverMasterDB.enabled and QuiverMasterDB.hud) then
         hudFrame:Hide()
         return
     end
 
-    local total, inQuiver, inBags = GetAmmoState()
+    local total, _, _, _, _, _, equippedCount, backupCount, equippedIcon, backupIcon = GetAmmoState()
     if not total then
         lastTotal = nil
         hudFrame:Hide()
@@ -302,29 +423,50 @@ local function UpdateTrackingAndHUD()
 
     hudFrame:Show()
 
+    local activeCount = equippedCount or total
     local color = "|cff33ff66"
-    if total == 0 or total <= (QuiverMasterDB.criticalAt or 50) then
+    if total == 0 or activeCount <= (QuiverMasterDB.criticalAt or 50) then
         color = "|cffff2222"
-    elseif total <= (QuiverMasterDB.lowAt or 200) then
+    elseif activeCount <= (QuiverMasterDB.lowAt or 200) then
         color = "|cffff6600"
-    elseif total <= (QuiverMasterDB.warnAt or 400) then
+    elseif activeCount <= (QuiverMasterDB.warnAt or 400) then
         color = "|cffffcc00"
     end
 
-    local countStr = format("%s%d|r", color, total)
-    if inBags > 0 then
-        countStr = countStr .. format(" |cffaaaaaa(%d+%d)|r", inQuiver, inBags)
+    local countStr = format("%s%d|r%s", color, activeCount, FormatInlineIcon(equippedIcon))
+    if backupCount and backupCount > 0 then
+        countStr = countStr .. format("  |cff666666|||r  |cffcccccc%d|r%s", backupCount, FormatInlineIcon(backupIcon))
     end
 
     local avgRate = GetAverageRoundsPerMin()
-    local timeStr = (avgRate and avgRate > 0 and total > 0)
-        and FormatTimeLeft(total / avgRate)
+    local timeStr = (avgRate and avgRate > 0 and activeCount > 0)
+        and FormatTimeLeft(activeCount / avgRate)
         or "--"
 
     CheckAmmoWarnings(total, timeStr)
 
-    hudFrame.text:SetText(format("Ammo: %s  |cff88ccff|  ~%s|r", countStr, timeStr))
-    hudFrame:SetWidth(hudFrame.text:GetStringWidth() + 22)
+    if timeStr ~= "--" then
+        hudFrame.text:SetText(format("Ammo: %s  |cff88ccff|  %s|r", countStr, timeStr))
+    else
+        hudFrame.text:SetText(format("Ammo: %s", countStr))
+    end
+
+    local nextSwap = GetNextSwapAmmo()
+    SyncSwapMacro(nextSwap, false)
+
+    local showSwap = (not QuiverMasterDB.autoEquip) and (nextSwap ~= nil)
+    if hudFrame.swapBtn then
+        if showSwap then
+            hudFrame.swapBtn.icon:SetTexture(nextSwap.icon or 132382)
+            hudFrame.swapBtn:Show()
+            hudFrame:SetWidth(hudFrame.text:GetStringWidth() + 42)
+        else
+            hudFrame.swapBtn:Hide()
+            hudFrame:SetWidth(hudFrame.text:GetStringWidth() + 22)
+        end
+    else
+        hudFrame:SetWidth(hudFrame.text:GetStringWidth() + 22)
+    end
 end
 
 local function RestockAmmoFromVendor()
@@ -597,7 +739,7 @@ local function CreateHUD()
     end)
 
     hudFrame:SetScript("OnEnter", function(self)
-        local total, inQuiver, inBags, filledSlots, totalSlots = GetAmmoState()
+        local total, inQuiver, inBags, filledSlots, totalSlots, _, equippedCount, backupCount = GetAmmoState()
         if not total then return end
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("QuiverMaster", 1, 0.82, 0)
@@ -605,28 +747,86 @@ local function CreateHUD()
         if equippedID then
             local equippedName = C_Item.GetItemNameByID(equippedID)
             if equippedName then
-                GameTooltip:AddDoubleLine("Equipped:", equippedName, 0.8, 0.8, 0.8, 1, 1, 1)
+                GameTooltip:AddDoubleLine("Equipped:", format("%s (%d)", equippedName, equippedCount or total), 0.8, 0.8, 0.8, 0.2, 1, 0.4)
             end
         end
-        GameTooltip:AddDoubleLine("Ammo Left:", tostring(total), 1, 1, 1, 0.2, 1, 0.4)
+        if backupCount and backupCount > 0 then
+            GameTooltip:AddDoubleLine("Backup Reserve:", tostring(backupCount), 0.8, 0.8, 0.8, 0.85, 0.85, 0.85)
+        end
+        GameTooltip:AddDoubleLine("Total Ammo:", tostring(total), 1, 1, 1, 1, 1, 1)
         GameTooltip:AddDoubleLine("In Quiver:", format("%d (%d/%d slots)", inQuiver, filledSlots, totalSlots), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine("In Main Bags:", tostring(inBags), 0.8, 0.8, 0.8, 0.6, 0.85, 1)
         local avg = GetAverageRoundsPerMin()
         if avg then
             GameTooltip:AddDoubleLine("Avg Usage:", format("%.1f / min", avg), 0.8, 0.8, 0.8, 0.6, 0.85, 1)
-            GameTooltip:AddDoubleLine("Est. Time Left:", FormatTimeLeft(total / avg), 0.8, 0.8, 0.8, 0.6, 0.85, 1)
+            GameTooltip:AddDoubleLine("Est. Time Left:", FormatTimeLeft((equippedCount or total) / avg), 0.8, 0.8, 0.8, 0.6, 0.85, 1)
         else
             GameTooltip:AddDoubleLine("Est. Time Left:", "Shoot in combat to measure", 0.8, 0.8, 0.8, 0.6, 0.6, 0.6)
         end
+        if not QuiverMasterDB.autoEquip and backupCount and backupCount > 0 then
+            GameTooltip:AddLine("Click icon to swap | Drag icon to Action Bar", 0.3, 0.9, 0.5)
+        end
         if not QuiverMasterDB.locked then
-            GameTooltip:AddLine("Drag to move | /qm options for settings", 0.5, 0.5, 0.5)
+            GameTooltip:AddLine("Drag bar to move | /qm options for settings", 0.5, 0.5, 0.5)
         end
         GameTooltip:Show()
     end)
     hudFrame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     hudFrame.text = hudFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hudFrame.text:SetPoint("CENTER", 0, 0)
+    hudFrame.text:SetPoint("LEFT", 11, 0)
+
+    local swapBtn = CreateFrame("Button", "QuiverMasterHUDSwapButton", hudFrame, "BackdropTemplate")
+    swapBtn:SetSize(20, 20)
+    swapBtn:SetPoint("RIGHT", -5, 0)
+    swapBtn:SetBackdrop({
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 8,
+    })
+    swapBtn:SetBackdropBorderColor(0.65, 0.65, 0.65, 0.95)
+    swapBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    swapBtn:RegisterForDrag("LeftButton")
+
+    swapBtn.icon = swapBtn:CreateTexture(nil, "ARTWORK")
+    swapBtn.icon:SetPoint("TOPLEFT", 2, -2)
+    swapBtn.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    swapBtn.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    local hl = swapBtn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(swapBtn.icon)
+    hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+    hl:SetBlendMode("ADD")
+
+    swapBtn:SetScript("OnClick", function()
+        QuiverMaster_CycleAmmo()
+    end)
+    swapBtn:SetScript("OnDragStart", function()
+        if InCombat() then
+            print("|cff33ff66QuiverMaster:|r Leave combat first to drag the swap macro onto an action bar.")
+            return
+        end
+        local nextAmmo = GetNextSwapAmmo()
+        local macroIdx = SyncSwapMacro(nextAmmo, true)
+        if macroIdx and PickupMacro then
+            PickupMacro(macroIdx)
+        else
+            print("|cff33ff66QuiverMaster:|r Macro slots full—bind a key under Options -> Key Bindings -> QuiverMaster.")
+        end
+    end)
+    swapBtn:SetScript("OnEnter", function(self)
+        local nextAmmo = GetNextSwapAmmo()
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Quick-Swap Ammo", 1, 0.82, 0)
+        if nextAmmo then
+            GameTooltip:AddDoubleLine("Switch to:", format("%s (%d)", nextAmmo.name, nextAmmo.count), 0.8, 0.8, 0.8, 1, 1, 1)
+        end
+        GameTooltip:AddLine("Click: Swap Boss / Trash ammo", 0.3, 0.9, 0.5)
+        GameTooltip:AddLine("Drag: Place onto any Action Bar slot", 0.6, 0.85, 1)
+        GameTooltip:Show()
+    end)
+    swapBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    swapBtn:Hide()
+    hudFrame.swapBtn = swapBtn
 end
 
 local function CreateOptionsPanel()
@@ -667,15 +867,15 @@ local function CreateOptionsPanel()
         UpdateTrackingAndHUD()
     end)
     AddCheckbox("Lock HUD Position", "Prevents accidentally dragging the ammo HUD frame.", "locked")
-    AddCheckbox("Auto-Equip Best Ammo", "Automatically equips the highest item-level usable ammo in your bags.", "autoEquip", function(val)
+    AddCheckbox("Auto-Equip Best Ammo", "Automatically equips highest item-level ammo. Uncheck to enable the HUD Quick-Swap icon for Boss/Trash ammo.", "autoEquip", function(val)
         if val then EquipBestAmmo(InCombat()) end
+        UpdateTrackingAndHUD()
     end)
     AddCheckbox("Auto-Shuffle Overflow into Quiver", "Consolidates partial stacks and moves ammo from general bags into open quiver slots.", "autoShuffle", function(val)
         if val then QueueShuffle() end
     end)
     AddCheckbox("Auto-Restock Ammo at Vendors", "Automatically buys ammo to fill your quiver when talking to a merchant.", "autoRestock")
-
-        local sliderCounter = 0
+    local sliderCounter = 0
 
     local function AddSlider(label, key, minVal, maxVal, step, formatFunc, onChange, offsetY)
         sliderCounter = sliderCounter + 1
@@ -899,7 +1099,11 @@ SlashCmdList["QUIVERMASTER"] = function(msg)
         print("|cff33ff66QuiverMaster:|r HUD " .. (QuiverMasterDB.hud and "shown." or "hidden."))
     elseif msg == "equip" then
         QuiverMasterDB.autoEquip = not QuiverMasterDB.autoEquip
-        print("|cff33ff66QuiverMaster:|r Auto-equip best ammo " .. (QuiverMasterDB.autoEquip and "ON." or "OFF."))
+        if QuiverMasterDB.autoEquip then EquipBestAmmo(InCombat()) end
+        UpdateTrackingAndHUD()
+        print("|cff33ff66QuiverMaster:|r Auto-equip best ammo " .. (QuiverMasterDB.autoEquip and "ON." or "OFF (HUD Swap enabled)."))
+    elseif msg == "swap" or msg == "cycle" then
+        QuiverMaster_CycleAmmo()
     elseif msg == "shuffle" then
         QuiverMasterDB.autoShuffle = not QuiverMasterDB.autoShuffle
         if QuiverMasterDB.autoShuffle then ShuffleOverflowToQuiver() end
@@ -912,6 +1116,6 @@ SlashCmdList["QUIVERMASTER"] = function(msg)
         ApplyHUDSettings()
         print("|cff33ff66QuiverMaster:|r HUD position reset.")
     else
-        print("|cff33ff66QuiverMaster commands:|r /qm (options), /qm lock, /qm hud, /qm equip, /qm shuffle, /qm restock, /qm reset")
+        print("|cff33ff66QuiverMaster commands:|r /qm (options), /qm swap, /qm lock, /qm hud, /qm equip, /qm shuffle, /qm restock, /qm reset")
     end
 end
