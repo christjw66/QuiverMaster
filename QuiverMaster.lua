@@ -424,17 +424,41 @@ local function RestockAmmoFromVendor()
     end
 
     local remaining = roundsNeeded
-    while remaining > 0 do
+    local boughtSoFar = 0
+
+    local function BuyNextBatch()
+        if remaining <= 0 then
+            if cappedByGold then
+                print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (limited by gold / reserve).", boughtSoFar, bestMerchant.name))
+            else
+                print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (up to %d).", boughtSoFar, bestMerchant.name, targetRounds))
+            end
+            return
+        end
+        if MerchantFrame and not MerchantFrame:IsShown() then
+            if boughtSoFar > 0 then
+                print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (vendor closed).", boughtSoFar, bestMerchant.name))
+            end
+            return
+        end
+
         local batch = math.min(remaining, maxBatch)
         BuyMerchantItem(bestMerchant.index, batch)
         remaining = remaining - batch
+        boughtSoFar = boughtSoFar + batch
+
+        if remaining > 0 then
+            C_Timer.After(0.15, BuyNextBatch)
+        else
+            if cappedByGold then
+                print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (limited by gold / reserve).", boughtSoFar, bestMerchant.name))
+            else
+                print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (up to %d).", boughtSoFar, bestMerchant.name, targetRounds))
+            end
+        end
     end
 
-    if cappedByGold then
-        print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (limited by gold / reserve).", roundsNeeded, bestMerchant.name))
-    else
-        print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (up to %d).", roundsNeeded, bestMerchant.name, targetRounds))
-    end
+    BuyNextBatch()
 end
 
 local function ShuffleOverflowToQuiver()
