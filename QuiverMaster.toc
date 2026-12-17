@@ -4,6 +4,7 @@
 ## Notes: Smart ammo management, auto-equip, quiver overflow shuffling, vendor restock, and combat time-left HUD.
 ## Author: christjw66
 ## Version: @project-version@
+## X-Curse-Project-ID: 1878803
 ## SavedVariables: QuiverMasterDB
 
 QuiverMaster.lua

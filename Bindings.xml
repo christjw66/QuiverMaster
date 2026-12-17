@@ -1,0 +1,5 @@
+﻿<Bindings>
+    <Binding name="QUIVERMASTER_SWAP" header="QUIVERMASTER">
+        QuiverMaster_CycleAmmo()
+    </Binding>
+</Bindings>
