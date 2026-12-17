@@ -19,6 +19,7 @@ local defaults = {
     autoRestock = true,
     restockQuiverCap = nil,
     restockOverflowStacks = 0,
+    restockGoldReserve = 0,
     hud = true,
     locked = false,
     hudScale = 1.0,
@@ -358,16 +359,18 @@ local function RestockAmmoFromVendor()
         if itemID then
             local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(itemID)
             if classID == PROJECTILE and subClassID == kind then
-                local stackSize, numAvailable, isUsable = 200, -1, true
+                local price, stackSize, numAvailable, isUsable = 0, 200, -1, true
                 if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
                     local info = C_MerchantFrame.GetItemInfo(i)
                     if info then
+                        price = info.price or 0
                         stackSize = info.stackSize or 200
                         numAvailable = info.numAvailable
                         isUsable = info.isUsable
                     end
                 elseif GetMerchantItemInfo then
-                    local _, _, _, s, n, u = GetMerchantItemInfo(i)
+                    local _, _, p, s, n, u = GetMerchantItemInfo(i)
+                    price = p or 0
                     stackSize = s or 200
                     numAvailable = n
                     isUsable = u
@@ -381,6 +384,7 @@ local function RestockAmmoFromVendor()
                             index = i,
                             id = itemID,
                             name = itemLink or itemName or GetMerchantItemLink(i) or "ammo",
+                            price = price,
                             stackSize = stackSize,
                             itemLevel = itemLevel,
                         }
@@ -398,7 +402,27 @@ local function RestockAmmoFromVendor()
         return
     end
 
+    local cappedByGold = false
     local maxBatch = bestMerchant.stackSize or 200
+    if (bestMerchant.price or 0) > 0 then
+        local reserveCopper = (QuiverMasterDB.restockGoldReserve or 0) * 10000
+        local spendable = math.max(0, (GetMoney() or 0) - reserveCopper - 1)
+        local unitPrice = bestMerchant.price / math.max(1, maxBatch)
+        local maxAffordable = math.floor(spendable / unitPrice)
+        if maxAffordable <= 0 then
+            if reserveCopper > 0 then
+                print(format("|cff33ff66QuiverMaster:|r Skipped vendor restock (protecting %dg reserve).", QuiverMasterDB.restockGoldReserve))
+            else
+                print("|cff33ff66QuiverMaster:|r Skipped vendor restock (not enough gold).")
+            end
+            return
+        end
+        if maxAffordable < roundsNeeded then
+            roundsNeeded = maxAffordable
+            cappedByGold = true
+        end
+    end
+
     local remaining = roundsNeeded
     while remaining > 0 do
         local batch = math.min(remaining, maxBatch)
@@ -406,7 +430,11 @@ local function RestockAmmoFromVendor()
         remaining = remaining - batch
     end
 
-    print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (up to %d).", roundsNeeded, bestMerchant.name, targetRounds))
+    if cappedByGold then
+        print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (limited by gold / reserve).", roundsNeeded, bestMerchant.name))
+    else
+        print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (up to %d).", roundsNeeded, bestMerchant.name, targetRounds))
+    end
 end
 
 local function ShuffleOverflowToQuiver()
@@ -672,14 +700,18 @@ local function CreateOptionsPanel()
         if v == 0 then return "0 (Off)" end
         if v >= maxSlots then return format("%d (Full Quiver - %d rounds)", maxSlots, maxSlots * 200) end
         return format("%d stacks (%d rounds)", v, v * 200)
-    end, nil, -20)
+    end, nil, -18)
     AddSlider("Overflow Vendor Restock (Bag Stacks)", "restockOverflowStacks", 0, 10, 1, function(v)
         return v == 0 and "0 (Quiver Only)" or format("+%d stacks (%d rounds)", v, v * 200)
-    end, nil, -22)
-    AddSlider("HUD Scale", "hudScale", 0.5, 2.0, 0.05, function(v) return format("%.2fx", v) end, function() ApplyHUDSettings() end, -22)
-    AddSlider("Ammo Reminder Threshold", "warnAt", 100, 1200, 50, function(v) return tostring(v) end, nil, -22)
-    AddSlider("Low Ammo Warning Threshold", "lowAt", 50, 800, 25, function(v) return tostring(v) end, nil, -22)
-    AddSlider("Critical Ammo Warning Threshold", "criticalAt", 10, 400, 10, function(v) return tostring(v) end, nil, -22)
+    end, nil, -20)
+    AddSlider("Vendor Restock Gold Reserve", "restockGoldReserve", 0, 5, 0.5, function(v)
+        if v == 0 then return "0 (Off)" end
+        return (v % 1 == 0) and format("%dg", v) or format("%.1fg", v)
+    end, nil, -20)
+    AddSlider("HUD Scale", "hudScale", 0.5, 2.0, 0.05, function(v) return format("%.2fx", v) end, function() ApplyHUDSettings() end, -20)
+    AddSlider("Ammo Reminder Threshold", "warnAt", 100, 1200, 50, function(v) return tostring(v) end, nil, -20)
+    AddSlider("Low Ammo Warning Threshold", "lowAt", 50, 800, 25, function(v) return tostring(v) end, nil, -20)
+    AddSlider("Critical Ammo Warning Threshold", "criticalAt", 10, 400, 10, function(v) return tostring(v) end, nil, -20)
 
     local previewTimer
     local function PreviewThresholdWarning(resetFlag)
