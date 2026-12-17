@@ -1,0 +1,10 @@
+## Interface: 11509, 16001
+## Title: QuiverMaster
+## IconTexture: Interface\Icons\INV_Misc_Quiver_03
+## Notes: Smart ammo management, auto-equip, quiver overflow shuffling, vendor restock, and combat time-left HUD.
+## Author: christjw66
+## Version: @project-version@
+## SavedVariables: QuiverMasterDB
+
+QuiverMaster.lua
+Bindings.xml
