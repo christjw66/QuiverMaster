@@ -8,6 +8,7 @@
 * **Auto-Shuffle Overflow into Quiver:** Consolidates partial stacks of identical ammo and moves loose stacks from general bags into open quiver or ammo pouch slots.
 * **Smart Exact-Round Vendor Auto-Restock:** Automatically buys the exact rounds needed to top off partial and empty stacks when opening a merchant—while skipping restocks if you are carrying higher-level Auction House or crafted ammo so your gold and bag space stay safe.
 * **Dynamic Quiver Cap & Overflow Buffer Sliders:** Set a **Vendor Restock Cap** that automatically scales to your equipped quiver's slot count (or cap at a smaller backup stack count if you run AH/crafted ammo for bosses), plus an **Overflow Vendor Restock** slider (`0`–`10` extra stacks) to store buffer stacks in general bags.
+* **Gold-Aware Restocking & Gold Reserve Slider:** Reads the vendor's actual reputation-discounted price so low-gold characters never hit insufficient-funds errors, and includes a **Vendor Restock Gold Reserve** slider (`0`–`5g`) to protect gold for repairs, flight paths, and skill training.
 * **Ammo & Time-Left HUD:** Displays total remaining ammo, quiver vs. main-bag breakdown on hover, and estimated combat time left based on your live shots-per-minute rate.
 * **Customizable Warnings:** Configurable Reminder, Low Ammo, and Critical Ammo alerts with audio cues.
 * **In-Game Options Panel:** Full settings menu under **Options -> AddOns -> QuiverMaster** (or `/qm`) with toggles for every feature, live sliders, and a **HUD Scale** slider.
