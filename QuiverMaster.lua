@@ -433,10 +433,25 @@ UpdateTrackingAndHUD = function()
         color = "|cffffcc00"
     end
 
-    local countStr = format("%s%d|r%s", color, activeCount, FormatInlineIcon(equippedIcon))
-    if backupCount and backupCount > 0 then
-        countStr = countStr .. format("  |cff666666|||r  |cffcccccc%d|r%s", backupCount, FormatInlineIcon(backupIcon))
-    end
+ local function GetCountColor(count)
+     if count <= 0 or count <= (QuiverMasterDB.criticalAt or 50) then
+         return "|cffff2222"
+     elseif count <= (QuiverMasterDB.lowAt or 200) then
+         return "|cffff6600"
+     elseif count <= (QuiverMasterDB.warnAt or 400) then
+         return "|cffffcc00"
+     end
+     return "|cff33ff66"
+ end
+
+ local activeCount = equippedCount or total
+ local color = GetCountColor(activeCount)
+
+ local countStr = format("%s%d|r%s", color, activeCount, FormatInlineIcon(equippedIcon))
+ if backupCount and backupCount > 0 then
+     local backupColor = (backupCount <= (QuiverMasterDB.lowAt or 200)) and "|cffff2222" or GetCountColor(backupCount)
+     countStr = countStr .. format("  |cff666666|||r  %s%d|r%s", backupColor, backupCount, FormatInlineIcon(backupIcon))
+ end
 
     local avgRate = GetAverageRoundsPerMin()
     local timeStr = (avgRate and avgRate > 0 and activeCount > 0)
