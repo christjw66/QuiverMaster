@@ -1,6 +1,0 @@
-﻿package-as: QuiverMaster
-enable-nolib-creation: no
-
-ignore:
-  - .github
-  - README.md
