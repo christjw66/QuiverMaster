@@ -3,7 +3,7 @@
 ## IconTexture: Interface\Icons\INV_Misc_Quiver_03
 ## Notes: Smart ammo management, auto-equip, quiver overflow shuffling, vendor restock, and combat time-left HUD.
 ## Author: christjw66
-## Version: 1.1.5
+## Version: 1.1.6
 ## X-Curse-Project-ID: 1878803
 ## SavedVariables: QuiverMasterDB
 

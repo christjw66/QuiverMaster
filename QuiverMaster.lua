@@ -856,7 +856,7 @@ local function RestockAmmoFromVendor()
     local overflowSetting = QuiverMasterDB.restockOverflowStacks or 0
 
     local quiverTargetStacks = math.min(quiverCapSetting, totalSlots)
-    if quiverTargetStacks <= 0 and overflowSetting <= 0 then return end
+    if quiverTargetStacks <= 0 then return end
 
     local playerLevel = UnitLevel("player") or 1
     local bestMerchant
@@ -1451,16 +1451,71 @@ local function CreateOptionsPanel()
         return slider
     end
 
+    local restockSummaryText
+
+    local function UpdateRestockSummary()
+        local cap = QuiverMasterDB and QuiverMasterDB.restockQuiverCap
+        if cap == nil then cap = GetEquippedQuiverSlots() end
+        local overflow = (QuiverMasterDB and QuiverMasterDB.restockOverflowStacks) or 0
+        local isOff = (cap <= 0)
+
+        local ovSlider = controls.restockOverflowStacks
+        if ovSlider then
+            local row = ovSlider:GetParent()
+            if row then row:SetAlpha(isOff and 0.45 or 1.0) end
+            if ovSlider.SetEnabled then ovSlider:SetEnabled(not isOff) end
+            if ovSlider.Slider and ovSlider.Slider.SetEnabled then ovSlider.Slider:SetEnabled(not isOff) end
+            if ovSlider.Back and ovSlider.Back.SetEnabled then ovSlider.Back:SetEnabled(not isOff) end
+            if ovSlider.Forward and ovSlider.Forward.SetEnabled then ovSlider.Forward:SetEnabled(not isOff) end
+        end
+
+        if not restockSummaryText then return end
+        if isOff then
+            restockSummaryText:SetText("|cff888888Vendor restock disabled (0 arrows)|r")
+            return
+        end
+
+        local totalStacks = cap + overflow
+        local vendorArrows = totalStacks * 200
+
+        local totalAmmo, _, _, _, _, _, equippedCount, backupCount = GetAmmoState()
+        local extraAmmo = 0
+        if totalAmmo and totalAmmo > 0 and equippedCount and backupCount and backupCount > 0 then
+            extraAmmo = math.min(equippedCount, backupCount)
+        end
+
+        if extraAmmo > 0 then
+            restockSummaryText:SetText(format(
+                "|cffaaaaaaThese settings restock |cffffffff%d arrows|r (%d stacks) — |cff33ff66%d total|r with other ammo|r",
+                vendorArrows, totalStacks, vendorArrows + extraAmmo
+            ))
+        else
+            restockSummaryText:SetText(format(
+                "|cffaaaaaaThese settings restock |cffffffff%d arrows|r (%d stacks) total|r",
+                vendorArrows, totalStacks
+            ))
+        end
+    end
+
     AddSlider("Vendor Restock Cap (Quiver Stacks)", "restockQuiverCap", 0, 18, 1, function(v)
         local maxSlots = GetEquippedQuiverSlots()
         if v == 0 then return "0 (Off)" end
         if v >= maxSlots then return format("%d (Full - %d)", maxSlots, maxSlots * 200) end
         return format("%d stacks (%d)", v, v * 200)
-    end, nil, -28)
+    end, function() UpdateRestockSummary() end, -28)
 
     AddSlider("Overflow Vendor Restock (Bag Stacks)", "restockOverflowStacks", 0, 10, 1, function(v)
         return v == 0 and "0 (Quiver Only)" or format("+%d stacks (%d)", v, v * 200)
-    end, nil, -8)
+    end, function() UpdateRestockSummary() end, -8)
+
+    local summaryRow = CreateFrame("Frame", nil, panel)
+    summaryRow:SetSize(575, 18)
+    summaryRow:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 0, -2)
+    restockSummaryText = summaryRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    restockSummaryText:SetPoint("RIGHT", summaryRow, "RIGHT", -10, 0)
+    restockSummaryText:SetJustifyH("RIGHT")
+    lastAnchor = summaryRow
+
     AddSlider("Vendor Restock Gold Reserve", "restockGoldReserve", 0, 5, 0.5, function(v)
         if v == 0 then return "0 (Off)" end
         return (v % 1 == 0) and format("%dg", v) or format("%.1fg", v)
@@ -1543,6 +1598,7 @@ local function CreateOptionsPanel()
         if self.UpdateBossSubControls then
             self:UpdateBossSubControls()
         end
+        UpdateRestockSummary()
     end
 
     panel:SetScript("OnShow", function(self) self:Refresh() end)
