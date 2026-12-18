@@ -18,6 +18,8 @@ local defaults = {
     enabled = true,
     autoEquip = true,
     bossAmmoAlert = true,
+    bossAlertRaid = true,
+    bossAlertDungeon = true,
     autoShuffle = true,
     autoRestock = true,
     restockQuiverCap = nil,
@@ -283,6 +285,13 @@ local function IsBossTarget()
     end
     local inInst, instType = IsInSupportedInstance()
     if not inInst then return false end
+
+    if instType == "raid" and not (QuiverMasterDB and QuiverMasterDB.bossAlertRaid) then
+        return false
+    end
+    if instType == "party" and not (QuiverMasterDB and QuiverMasterDB.bossAlertDungeon) then
+        return false
+    end
 
     local classification = UnitClassification("target")
     if classification == "worldboss" then
@@ -627,7 +636,7 @@ function QuiverMaster_CycleAmmo()
     if not hint and QuiverMasterDB and QuiverMasterDB.autoEquip then
         QuiverMasterDB.autoEquip = false
         if optionsPanel and optionsPanel:IsShown() then optionsPanel:Refresh() end
-        print("|cff33ff66QuiverMaster:|r Best ammo upgrade reminder turned OFF for manual Boss/Trash swap.")
+        print("|cff33ff66QuiverMaster:|r Better Ammo HUD Alert turned OFF for manual Boss/Trash swap.")
     end
 
     lastEquipTime = GetTime()
@@ -1272,47 +1281,70 @@ local function CreateOptionsPanel()
 
     local controls = {}
     local checkboxDefs = {
-        { "Enable QuiverMaster", "Master switch for all QuiverMaster features and HUD.", "enabled", function()
+        { label = "Enable QuiverMaster", tooltip = "Master switch for all QuiverMaster features and HUD.", key = "enabled", col = 0, onChange = function()
             UpdateTrackingAndHUD()
         end },
-        { "Show Ammo HUD", "Displays remaining ammo count and estimated combat time left.", "hud", function()
+        { label = "Show Ammo HUD", tooltip = "Displays remaining ammo count and estimated combat time left.", key = "hud", col = 0, onChange = function()
             UpdateTrackingAndHUD()
         end },
-        { "Lock HUD Position", "Prevents accidentally dragging the ammo HUD frame.", "locked", nil },
-        { "Highlight Best Ammo Upgrades", "Shows a one-click HUD reminder when higher item-level ammo is in your bags. Uncheck to always show the Boss/Trash Quick-Swap icon.", "autoEquip", function()
+        { label = "Lock HUD Position", tooltip = "Prevents accidentally dragging the ammo HUD frame.", key = "locked", col = 0 },
+        { label = "Better Ammo HUD Alert", tooltip = "Shows a one-click banner above the HUD whenever higher item-level ammo is in your bags. Uncheck when carrying separate trash/boss ammo.", key = "autoEquip", col = 0, onChange = function()
             UpdateTrackingAndHUD()
         end },
-        { "Boss Lesser-Ammo HUD Alert", "Shows a compact upward banner above the HUD when targeting a Raid or Dungeon boss while wearing lesser ammo.", "bossAmmoAlert", function()
+        { label = "Boss Lesser-Ammo HUD Alert", tooltip = "Master switch for the upward boss ammo warning banner.", key = "bossAmmoAlert", col = 1, onChange = function()
+            UpdateTrackingAndHUD()
+            if panel.UpdateBossSubControls then panel:UpdateBossSubControls() end
+        end },
+        { label = "Alert on Raid Bosses", tooltip = "Triggers the Boss Lesser-Ammo HUD Alert on Raid bosses.", key = "bossAlertRaid", col = 1, indent = 20, compact = true, onChange = function()
             UpdateTrackingAndHUD()
         end },
-        { "Auto-Shuffle Overflow into Quiver", "Consolidates partial stacks and moves ammo from general bags into open quiver slots.", "autoShuffle", function(val)
+        { label = "Alert on 5-Man Dungeon Bosses", tooltip = "Triggers the Boss Lesser-Ammo HUD Alert on 5-man dungeon bosses.", key = "bossAlertDungeon", col = 1, indent = 20, compact = true, onChange = function()
+            UpdateTrackingAndHUD()
+        end },
+        { label = "Auto-Shuffle Overflow into Quiver", tooltip = "Consolidates partial stacks and moves ammo from general bags into open quiver slots.", key = "autoShuffle", col = 1, onChange = function(val)
             if val then QueueShuffle() end
         end },
-        { "Auto-Restock Ammo at Vendors", "Automatically buys ammo to fill your quiver when talking to a merchant.", "autoRestock", nil },
+        { label = "Auto-Restock Ammo at Vendors", tooltip = "Automatically buys ammo to fill your quiver when talking to a merchant.", key = "autoRestock", col = 1 },
     }
 
-    local numRows = math.ceil(#checkboxDefs / 2)
-    local rowHeight = 28
     local col2X = 300
+    local colY = { [0] = -14, [1] = -14 }
     local bottomLeftCheckbox
 
-    for idx, def in ipairs(checkboxDefs) do
-        local label, tooltip, key, onChange = def[1], def[2], def[3], def[4]
-        local col = (idx <= numRows) and 0 or 1
-        local row = (col == 0) and (idx - 1) or (idx - numRows - 1)
+    for _, def in ipairs(checkboxDefs) do
+        local col = def.col
+        local indent = def.indent or 0
+        local stepY = def.compact and 23 or 28
 
         local cb = CreateFrame("CheckButton", nil, panel, "InterfaceOptionsCheckButtonTemplate")
-        cb:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", col * col2X, -14 - (row * rowHeight))
-        cb.Text:SetText(label)
-        cb.tooltipText = label
-        cb.tooltipRequirement = tooltip
+        if def.compact then
+            cb:SetScale(0.92)
+            cb:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", ((col * col2X) + indent) / 0.92, colY[col] / 0.92)
+        else
+            cb:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", (col * col2X) + indent, colY[col])
+        end
+        cb.Text:SetText(def.label)
+        cb.tooltipText = def.label
+        cb.tooltipRequirement = def.tooltip
         cb:SetScript("OnClick", function(self)
-            QuiverMasterDB[key] = self:GetChecked() and true or false
-            if onChange then onChange(QuiverMasterDB[key]) end
+            QuiverMasterDB[def.key] = self:GetChecked() and true or false
+            if def.onChange then def.onChange(QuiverMasterDB[def.key]) end
         end)
-        controls[key] = cb
+        controls[def.key] = cb
+        colY[col] = colY[col] - stepY
         if col == 0 then
             bottomLeftCheckbox = cb
+        end
+    end
+
+    function panel:UpdateBossSubControls()
+        local active = QuiverMasterDB and QuiverMasterDB.bossAmmoAlert and true or false
+        for _, subKey in ipairs({ "bossAlertRaid", "bossAlertDungeon" }) do
+            local sub = controls[subKey]
+            if sub then
+                sub:SetEnabled(active)
+                sub:SetAlpha(active and 1.0 or 0.45)
+            end
         end
     end
 
@@ -1424,7 +1456,8 @@ local function CreateOptionsPanel()
         if v == 0 then return "0 (Off)" end
         if v >= maxSlots then return format("%d (Full - %d)", maxSlots, maxSlots * 200) end
         return format("%d stacks (%d)", v, v * 200)
-    end, nil, -16)
+    end, nil, -28)
+
     AddSlider("Overflow Vendor Restock (Bag Stacks)", "restockOverflowStacks", 0, 10, 1, function(v)
         return v == 0 and "0 (Quiver Only)" or format("+%d stacks (%d)", v, v * 200)
     end, nil, -8)
@@ -1506,6 +1539,9 @@ local function CreateOptionsPanel()
             elseif widget.SyncDisplay then
                 widget:SyncDisplay(val)
             end
+        end
+        if self.UpdateBossSubControls then
+            self:UpdateBossSubControls()
         end
     end
 
@@ -1885,7 +1921,7 @@ SlashCmdList["QUIVERMASTER"] = function(msg)
         QuiverMasterDB.autoEquip = not QuiverMasterDB.autoEquip
         if optionsPanel and optionsPanel:IsShown() then optionsPanel:Refresh() end
         UpdateTrackingAndHUD()
-        print("|cff33ff66QuiverMaster:|r Best ammo upgrade reminder " .. (QuiverMasterDB.autoEquip and "ON." or "OFF (HUD Swap always shown)."))
+        print("|cff33ff66QuiverMaster:|r Better Ammo HUD Alert " .. (QuiverMasterDB.autoEquip and "ON." or "OFF (HUD Swap always shown)."))
     elseif msg == "bossalert" or msg == "autoswap" then
         QuiverMasterDB.bossAmmoAlert = not QuiverMasterDB.bossAmmoAlert
         if optionsPanel and optionsPanel:IsShown() then optionsPanel:Refresh() end
