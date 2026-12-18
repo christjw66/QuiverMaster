@@ -27,6 +27,11 @@ local defaults = {
     locked = false,
     hudScale = 1.0,
     hudTheme = "classic",
+    customBg = { 0.05, 0.05, 0.05, 0.88 },
+    customBorderOn = true,
+    customBorder = { 0.55, 0.55, 0.55, 0.95 },
+    customBorderStyle = "solid",
+    customBorderSize = 1,
 
     warnAt = 400,
     lowAt = 200,
@@ -108,7 +113,43 @@ local HUD_THEMES = {
     },
 }
 
+local BORDER_STYLES = {
+    { key = "solid", label = "Solid" },
+    { key = "double", label = "Double" },
+    { key = "tooltip", label = "Tooltip", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10 },
+    { key = "gold", label = "Gold Trim", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border", edgeSize = 10 },
+}
+
+local function GetBorderStyleConfig(styleKey)
+    for _, s in ipairs(BORDER_STYLES) do
+        if s.key == styleKey then return s end
+    end
+    return BORDER_STYLES[1]
+end
+
 local function GetThemeConfig(key)
+    if key == "custom" and QuiverMasterDB then
+        local bg = QuiverMasterDB.customBg or defaults.customBg
+        local b = QuiverMasterDB.customBorder or defaults.customBorder
+        local borderOn = (QuiverMasterDB.customBorderOn ~= false)
+        local style = QuiverMasterDB.customBorderStyle or "solid"
+        local size = QuiverMasterDB.customBorderSize or 1
+        return {
+            key = "custom",
+            name = "Custom",
+            tag = "Custom",
+            bg = { bg[1], bg[2], bg[3], bg[4] or 0.88 },
+            border = borderOn and { b[1], b[2], b[3], b[4] or 0.95 } or { 0, 0, 0, 0 },
+            borderStyle = borderOn and style or "solid",
+            borderSize = size,
+            inner = (borderOn and style == "double") and {
+                math.min(1, b[1] + 0.25),
+                math.min(1, b[2] + 0.25),
+                math.min(1, b[3] + 0.25),
+                0.75,
+            } or nil,
+        }
+    end
     for _, t in ipairs(HUD_THEMES) do
         if t.key == key then return t end
     end
@@ -132,21 +173,12 @@ local function ApplyPillVisuals(frame, theme, borderOverride)
         }
         frame.qmBorders.top:SetPoint("TOPLEFT", 0, 0)
         frame.qmBorders.top:SetPoint("TOPRIGHT", 0, 0)
-        frame.qmBorders.top:SetHeight(1)
         frame.qmBorders.bottom:SetPoint("BOTTOMLEFT", 0, 0)
         frame.qmBorders.bottom:SetPoint("BOTTOMRIGHT", 0, 0)
-        frame.qmBorders.bottom:SetHeight(1)
         frame.qmBorders.left:SetPoint("TOPLEFT", 0, 0)
         frame.qmBorders.left:SetPoint("BOTTOMLEFT", 0, 0)
-        frame.qmBorders.left:SetWidth(1)
         frame.qmBorders.right:SetPoint("TOPRIGHT", 0, 0)
         frame.qmBorders.right:SetPoint("BOTTOMRIGHT", 0, 0)
-        frame.qmBorders.right:SetWidth(1)
-    end
-
-    local b = borderOverride or theme.border
-    for _, tex in pairs(frame.qmBorders) do
-        tex:SetColorTexture(b[1], b[2], b[3], b[4])
     end
 
     if not frame.qmInnerBorders then
@@ -170,14 +202,48 @@ local function ApplyPillVisuals(frame, theme, borderOverride)
         frame.qmInnerBorders.right:SetWidth(1)
     end
 
-    if theme.inner then
-        for _, tex in pairs(frame.qmInnerBorders) do
-            tex:Show()
-            tex:SetColorTexture(unpack(theme.inner))
+    local b = borderOverride or theme.border
+    local styleCfg = GetBorderStyleConfig(theme.borderStyle or "solid")
+    local size = theme.borderSize or 1
+
+    if styleCfg.edgeFile and (b[4] or 0) > 0 then
+        for _, tex in pairs(frame.qmBorders) do tex:Hide() end
+        for _, tex in pairs(frame.qmInnerBorders) do tex:Hide() end
+
+        if not frame.qmArtBorder and BackdropTemplateMixin then
+            frame.qmArtBorder = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+            frame.qmArtBorder:SetPoint("TOPLEFT", -2, 2)
+            frame.qmArtBorder:SetPoint("BOTTOMRIGHT", 2, -2)
+        end
+        if frame.qmArtBorder then
+            frame.qmArtBorder:SetBackdrop({
+                edgeFile = styleCfg.edgeFile,
+                edgeSize = (styleCfg.edgeSize or 10) + ((size - 1) * 2),
+            })
+            frame.qmArtBorder:SetBackdropBorderColor(b[1], b[2], b[3], b[4])
+            frame.qmArtBorder:Show()
         end
     else
-        for _, tex in pairs(frame.qmInnerBorders) do
-            tex:Hide()
+        if frame.qmArtBorder then frame.qmArtBorder:Hide() end
+
+        frame.qmBorders.top:SetHeight(size)
+        frame.qmBorders.bottom:SetHeight(size)
+        frame.qmBorders.left:SetWidth(size)
+        frame.qmBorders.right:SetWidth(size)
+        for _, tex in pairs(frame.qmBorders) do
+            tex:Show()
+            tex:SetColorTexture(b[1], b[2], b[3], b[4])
+        end
+
+        if theme.inner then
+            for _, tex in pairs(frame.qmInnerBorders) do
+                tex:Show()
+                tex:SetColorTexture(unpack(theme.inner))
+            end
+        else
+            for _, tex in pairs(frame.qmInnerBorders) do
+                tex:Hide()
+            end
         end
     end
 end
@@ -1528,6 +1594,146 @@ local function CreateOptionsPanel()
         cards[theme.key] = card
     end
 
+    local function OpenQMColorPicker(colorTbl, hasOpacity, onUpdate)
+        local prevR, prevG, prevB, prevA = colorTbl[1], colorTbl[2], colorTbl[3], colorTbl[4] or 1
+        local function ApplyCurrent()
+            local r, g, b = ColorPickerFrame:GetColorRGB()
+            local a = hasOpacity and (ColorPickerFrame.GetColorAlpha and ColorPickerFrame:GetColorAlpha() or (1 - (OpacitySliderFrame and OpacitySliderFrame:GetValue() or 0))) or 1
+            colorTbl[1], colorTbl[2], colorTbl[3], colorTbl[4] = r, g, b, a
+            QuiverMasterDB.hudTheme = "custom"
+            onUpdate()
+        end
+        if ColorPickerFrame.SetupColorPickerAndShow then
+            ColorPickerFrame:SetupColorPickerAndShow({
+                r = prevR,
+                g = prevG,
+                b = prevB,
+                opacity = prevA,
+                hasOpacity = hasOpacity,
+                swatchFunc = ApplyCurrent,
+                opacityFunc = ApplyCurrent,
+                cancelFunc = function()
+                    colorTbl[1], colorTbl[2], colorTbl[3], colorTbl[4] = prevR, prevG, prevB, prevA
+                    onUpdate()
+                end,
+            })
+        else
+            ColorPickerFrame.func = ApplyCurrent
+            ColorPickerFrame.opacityFunc = ApplyCurrent
+            ColorPickerFrame.cancelFunc = function()
+                colorTbl[1], colorTbl[2], colorTbl[3], colorTbl[4] = prevR, prevG, prevB, prevA
+                onUpdate()
+            end
+            ColorPickerFrame.hasOpacity = hasOpacity
+            ColorPickerFrame.opacity = 1 - prevA
+            ColorPickerFrame:SetColorRGB(prevR, prevG, prevB)
+            ColorPickerFrame:Show()
+        end
+    end
+
+    local customBox = CreateFrame("Frame", nil, tPanel)
+    customBox:SetSize(cardW * 2 + gapX, 78)
+    customBox:SetPoint("TOPLEFT", tSub, "BOTTOMLEFT", 0, -14 - 3 * (cardH + gapY))
+    ApplyPillVisuals(customBox, {
+        bg = { 0.08, 0.08, 0.09, 0.85 },
+        border = { 0.30, 0.30, 0.32, 0.90 },
+    })
+
+    local cTitle = customBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    cTitle:SetPoint("TOPLEFT", 12, -8)
+    cTitle:SetText("Custom Style")
+
+    local cBadge = customBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    cBadge:SetPoint("LEFT", cTitle, "RIGHT", 8, 0)
+
+    local function CreateSmallToolBtn(parent, width, label, withSwatch)
+        local btn = CreateFrame("Button", nil, parent)
+        btn:SetSize(width, 20)
+        ApplyPillVisuals(btn, {
+            bg = { 0.14, 0.14, 0.16, 0.95 },
+            border = { 0.45, 0.45, 0.48, 0.95 },
+        })
+        if withSwatch then
+            local swatch = btn:CreateTexture(nil, "ARTWORK")
+            swatch:SetSize(12, 12)
+            swatch:SetPoint("LEFT", 5, 0)
+            swatch:SetColorTexture(1, 1, 1, 1)
+            btn.swatch = swatch
+
+            local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            txt:SetPoint("LEFT", swatch, "RIGHT", 5, 0)
+            txt:SetText(label)
+            btn.label = txt
+        else
+            local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            txt:SetPoint("CENTER", 0, 0)
+            txt:SetText(label)
+            btn.label = txt
+        end
+        return btn
+    end
+
+    local bgBtn = CreateSmallToolBtn(customBox, 106, "Background", true)
+    bgBtn:SetPoint("TOPLEFT", 12, -26)
+    bgBtn:SetScript("OnClick", function()
+        QuiverMasterDB.customBg = QuiverMasterDB.customBg or { 0.05, 0.05, 0.05, 0.88 }
+        OpenQMColorPicker(QuiverMasterDB.customBg, true, ApplyAllHUDThemes)
+    end)
+
+    local borderCb = CreateFrame("CheckButton", nil, customBox, "InterfaceOptionsCheckButtonTemplate")
+    borderCb:SetSize(20, 20)
+    borderCb:SetPoint("LEFT", bgBtn, "RIGHT", 10, 0)
+    borderCb.Text:SetFontObject("GameFontHighlightSmall")
+    borderCb.Text:SetText("Border")
+    borderCb:SetScript("OnClick", function(self)
+        QuiverMasterDB.customBorderOn = self:GetChecked() and true or false
+        QuiverMasterDB.hudTheme = "custom"
+        ApplyAllHUDThemes()
+    end)
+
+    local borderBtn = CreateSmallToolBtn(customBox, 106, "Border Color", true)
+    borderBtn:SetPoint("LEFT", borderCb.Text, "RIGHT", 8, 0)
+    borderBtn:SetScript("OnClick", function()
+        QuiverMasterDB.customBorderOn = true
+        QuiverMasterDB.customBorder = QuiverMasterDB.customBorder or { 0.55, 0.55, 0.55, 0.95 }
+        OpenQMColorPicker(QuiverMasterDB.customBorder, false, ApplyAllHUDThemes)
+    end)
+
+    local styleBtn = CreateSmallToolBtn(customBox, 138, "Style: Solid", false)
+    styleBtn:SetPoint("TOPLEFT", 12, -50)
+    styleBtn:SetScript("OnClick", function()
+        local cur = QuiverMasterDB.customBorderStyle or "solid"
+        local nextKey = BORDER_STYLES[1].key
+        for idx, s in ipairs(BORDER_STYLES) do
+            if s.key == cur then
+                nextKey = BORDER_STYLES[(idx % #BORDER_STYLES) + 1].key
+                break
+            end
+        end
+        QuiverMasterDB.customBorderStyle = nextKey
+        QuiverMasterDB.customBorderOn = true
+        QuiverMasterDB.hudTheme = "custom"
+        ApplyAllHUDThemes()
+    end)
+
+    local sizeBtn = CreateSmallToolBtn(customBox, 94, "Size: 1px", false)
+    sizeBtn:SetPoint("LEFT", styleBtn, "RIGHT", 8, 0)
+    sizeBtn:SetScript("OnClick", function()
+        local cur = QuiverMasterDB.customBorderSize or 1
+        local nextSize = (cur % 3) + 1
+        QuiverMasterDB.customBorderSize = nextSize
+        QuiverMasterDB.customBorderOn = true
+        QuiverMasterDB.hudTheme = "custom"
+        ApplyAllHUDThemes()
+    end)
+
+    local cPreview = CreateFrame("Frame", nil, customBox)
+    cPreview:SetSize(205, 26)
+    cPreview:SetPoint("RIGHT", -12, -4)
+    local cPrevLabel = cPreview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    cPrevLabel:SetPoint("LEFT", 10, 0)
+    cPrevLabel:SetText("Ammo: |cff33ff662617|r |T132382:14:14:0:0:64:64:5:59:5:59|t  |cff666666|||r  |cffffcc00600|r |T132384:14:14:0:0:64:64:5:59:5:59|t")
+
     function tPanel:Refresh()
         local active = (QuiverMasterDB and QuiverMasterDB.hudTheme) or "classic"
         for _, theme in ipairs(HUD_THEMES) do
@@ -1547,6 +1753,33 @@ local function CreateOptionsPanel()
                     card.badgeText:SetText("|cff888888" .. theme.tag .. "|r")
                 end
             end
+        end
+
+        local bg = (QuiverMasterDB and QuiverMasterDB.customBg) or defaults.customBg
+        local b = (QuiverMasterDB and QuiverMasterDB.customBorder) or defaults.customBorder
+        local borderOn = (QuiverMasterDB and QuiverMasterDB.customBorderOn ~= false)
+        local styleCfg = GetBorderStyleConfig((QuiverMasterDB and QuiverMasterDB.customBorderStyle) or "solid")
+        local bSize = (QuiverMasterDB and QuiverMasterDB.customBorderSize) or 1
+
+        bgBtn.swatch:SetColorTexture(bg[1], bg[2], bg[3], 1)
+        borderBtn.swatch:SetColorTexture(b[1], b[2], b[3], borderOn and 1 or 0.25)
+        borderCb:SetChecked(borderOn)
+        styleBtn.label:SetText("Style: " .. styleCfg.label)
+        sizeBtn.label:SetText(format("Size: %dpx", bSize))
+        ApplyPillVisuals(cPreview, GetThemeConfig("custom"))
+
+        if active == "custom" then
+            ApplyPillVisuals(customBox, {
+                bg = { 0.12, 0.11, 0.07, 0.95 },
+                border = { 1.0, 0.82, 0.0, 1.0 },
+            })
+            cBadge:SetText("|cffffd100IN USE|r")
+        else
+            ApplyPillVisuals(customBox, {
+                bg = { 0.08, 0.08, 0.09, 0.85 },
+                border = { 0.30, 0.30, 0.32, 0.90 },
+            })
+            cBadge:SetText("|cff888888Customize|r")
         end
     end
 
