@@ -8,4 +8,4 @@
 ## SavedVariables: QuiverMasterDB
 
 QuiverMaster.lua
-Bindings.xml
+

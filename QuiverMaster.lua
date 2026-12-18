@@ -291,7 +291,7 @@ local function IsBossTarget()
     if instType == "party" and classification == "elite" then
         local targetLevel = UnitLevel("target") or 0
         local playerLevel = UnitLevel("player") or 1
-        if targetLevel == -1 or targetLevel >= playerLevel then
+        if targetLevel == -1 or targetLevel >= (playerLevel - 5) then
             return true
         end
     end
@@ -506,19 +506,22 @@ local function EvaluateEquipHint()
         }
     end
 
-    if QuiverMasterDB.autoEquip and currentLevel < highest.itemLevel then
+    if QuiverMasterDB.bossAmmoAlert and IsBossTarget() and highest.id ~= lowest.id and currentLevel < highest.itemLevel then
+        local inCombat = InCombat()
+        return {
+            kind = inCombat and "boss_combat" or "boss",
+            target = highest,
+            text = inCombat
+                and format("|cffff4444Boss Fight:|r Lesser ammo equipped (%s in bags)", highest.plainName)
+                or format("|cffffaa00Boss Targeted:|r Lesser ammo equipped — swap to %s?", highest.plainName),
+        }
+    end
+
+    if QuiverMasterDB.autoEquip and not InCombat() and currentLevel < highest.itemLevel then
         return {
             kind = "upgrade",
             target = highest,
             text = format("|cffffcc00Better Ammo Available:|r Click HUD to equip %s", highest.plainName),
-        }
-    end
-
-    if QuiverMasterDB.bossAmmoAlert and IsBossTarget() and highest.id ~= lowest.id and currentLevel < highest.itemLevel then
-        return {
-            kind = "boss",
-            target = highest,
-            text = format("|cffffaa00Boss Targeted:|r Lesser ammo equipped — swap to %s?", highest.plainName),
         }
     end
 
@@ -805,10 +808,10 @@ UpdateTrackingAndHUD = function()
 
     -- Upward-growing alert pill anchored directly above the compact 1-line HUD
     if hudFrame.alertBar then
-        if hint and not InCombat() then
+        if hint then
             hudFrame.alertBar.text:SetText(hint.text)
             hudFrame.alertBar:SetWidth(math.max(hudWidth, hudFrame.alertBar.text:GetStringWidth() + 20))
-            if hint.kind == "empty" then
+            if hint.kind == "empty" or hint.kind == "boss_combat" then
                 SetPillBorderColor(hudFrame.alertBar, 1.0, 0.25, 0.25, 0.95)
             elseif hint.kind == "boss" then
                 SetPillBorderColor(hudFrame.alertBar, 1.0, 0.68, 0.1, 0.95)
@@ -820,15 +823,13 @@ UpdateTrackingAndHUD = function()
             local alertKey = hint.kind .. ":" .. tostring(hint.target.id)
             if lastAlertKey ~= alertKey then
                 lastAlertKey = alertKey
-                if hint.kind == "boss" then
+                if hint.kind == "boss" or hint.kind == "boss_combat" then
                     PlaySound(SOUNDKIT.IG_QUEST_LIST_OPEN, "Master")
                 end
             end
         else
             hudFrame.alertBar:Hide()
-            if not InCombat() then
-                lastAlertKey = nil
-            end
+            lastAlertKey = nil
         end
     end
 end
