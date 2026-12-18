@@ -36,10 +36,45 @@ local defaults = {
     customBorderSize = 1,
 
     warnAt = 400,
+    warnChat = true,
+    warnScreen = true,
+    warnSound = "auction",
+
     lowAt = 200,
+    lowChat = true,
+    lowScreen = true,
+    lowSound = "raid",
+
     criticalAt = 50,
+    criticalChat = true,
+    criticalScreen = true,
+    criticalSound = "raid",
+
     point = { "CENTER", "UIParent", "CENTER", 0, -180 },
 }
+
+local ALERT_SOUNDS = {
+    { key = "none", label = "None", kit = 0 },
+    { key = "raid", label = "Raid Warning", kit = SOUNDKIT.RAID_WARNING or 8959 },
+    { key = "pvp", label = "Battle Horn", kit = SOUNDKIT.PVP_THROUGH_QUEUE or 8458 },
+    { key = "ready", label = "Ready Check", kit = SOUNDKIT.READY_CHECK or 8960 },
+    { key = "alarm", label = "Alarm Clock", kit = SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12867 },
+    { key = "bell", label = "Timer Bell", kit = SOUNDKIT.ALARM_CLOCK_WARNING_2 or 12889 },
+    { key = "ping", label = "Minimap Ping", kit = SOUNDKIT.MAP_PING or 3175 },
+    { key = "pvpflag", label = "PvP Chime", kit = SOUNDKIT.IG_PVP_UPDATE or 4574 },
+    { key = "auction", label = "Auction Bell", kit = SOUNDKIT.AUCTION_WINDOW_OPEN or 5274 },
+}
+
+
+local function PlayAlertSound(soundKey)
+    if not soundKey or soundKey == "none" then return end
+    for _, s in ipairs(ALERT_SOUNDS) do
+        if s.key == soundKey and s.kit and s.kit > 0 then
+            PlaySound(s.kit, "Master")
+            return
+        end
+    end
+end
 
 local session = { used = 0, seconds = 0, lastRate = nil }
 local combatRun = nil
@@ -681,28 +716,40 @@ local function CheckAmmoWarnings(total, timeStr)
 
     local timeNote = (timeStr ~= "--") and format(" (~%s left)", timeStr) or ""
 
-    if total <= criticalAt and total > 0 and not warned50 then
+    if criticalAt > 0 and total <= criticalAt and total > 0 and not warned50 then
         warned50 = true
         warned200 = true
         warned400 = true
         local msg = format("ALMOST OUT! Only %d rounds left%s — time to pay your dues to Elune!", total, timeNote)
-        RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo["RAID_WARNING"])
-        UIErrorsFrame:AddMessage(msg, 1.0, 0.15, 0.15, 1.0, 6)
-        print("|cffff2222QuiverMaster:|r " .. msg)
-        PlaySound(SOUNDKIT.RAID_WARNING, "Master")
-    elseif total <= lowAt and total > criticalAt and not warned200 then
+        if QuiverMasterDB.criticalScreen ~= false then
+            RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo["RAID_WARNING"])
+            UIErrorsFrame:AddMessage(msg, 1.0, 0.15, 0.15, 1.0, 6)
+        end
+        if QuiverMasterDB.criticalChat ~= false then
+            print("|cffff2222QuiverMaster:|r " .. msg)
+        end
+        PlayAlertSound(QuiverMasterDB.criticalSound or "raid")
+    elseif lowAt > 0 and total <= lowAt and total > criticalAt and not warned200 then
         warned200 = true
         warned400 = true
         local msg = format("LOW AMMO WARNING: %d left%s!", total, timeNote)
-        RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo["RAID_WARNING"])
-        print("|cffff6600QuiverMaster:|r " .. msg)
-        PlaySound(SOUNDKIT.RAID_WARNING, "Master")
-    elseif total <= warnAt and total > lowAt and not warned400 then
+        if QuiverMasterDB.lowScreen ~= false then
+            RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo["RAID_WARNING"])
+        end
+        if QuiverMasterDB.lowChat ~= false then
+            print("|cffff6600QuiverMaster:|r " .. msg)
+        end
+        PlayAlertSound(QuiverMasterDB.lowSound or "raid")
+    elseif warnAt > 0 and total <= warnAt and total > lowAt and not warned400 then
         warned400 = true
         local msg = format("Ammo Reminder: %d left%s", total, timeNote)
-        RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo["SYSTEM"])
-        print("|cffffcc00QuiverMaster:|r " .. msg)
-        PlaySound(SOUNDKIT.IG_QUEST_LIST_OPEN, "Master")
+        if QuiverMasterDB.warnScreen ~= false then
+            RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo["SYSTEM"])
+        end
+        if QuiverMasterDB.warnChat ~= false then
+            print("|cffffcc00QuiverMaster:|r " .. msg)
+        end
+        PlayAlertSound(QuiverMasterDB.warnSound or "auction")
     end
 end
 
@@ -1562,32 +1609,193 @@ local function CreateOptionsPanel()
         return (v % 1 == 0) and format("%dg", v) or format("%.1fg", v)
     end, nil, -8)
     AddSlider("HUD Scale", "hudScale", 0.5, 2.0, 0.05, function(v) return format("%.2fx", v) end, function() ApplyHUDSettings() end, -8)
-    AddSlider("Ammo Reminder Threshold", "warnAt", 100, 1200, 50, function(v) return tostring(v) end, nil, -8)
-    AddSlider("Low Ammo Warning Threshold", "lowAt", 50, 800, 25, function(v) return tostring(v) end, nil, -8)
-    AddSlider("Critical Ammo Warning Threshold", "criticalAt", 10, 400, 10, function(v) return tostring(v) end, nil, -8)
+    local tierAlertRefreshers = {}
 
-    local previewTimer
-    local function PreviewThresholdWarning(resetFlag)
-        if previewTimer then previewTimer:Cancel() end
-        previewTimer = C_Timer.NewTimer(0.15, function()
-            resetFlag()
-            UpdateTrackingAndHUD()
+    local soundMenu = CreateFrame("Frame", "QuiverMasterSoundMenu", panel, "BackdropTemplate")
+    soundMenu:SetFrameStrata("FULLSCREEN_DIALOG")
+    soundMenu:SetSize(148, (#ALERT_SOUNDS * 22) + 12)
+    soundMenu:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 12,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    soundMenu:SetBackdropColor(0.06, 0.06, 0.08, 0.97)
+    soundMenu:SetBackdropBorderColor(0.65, 0.65, 0.70, 1.0)
+    soundMenu:EnableMouse(true)
+    soundMenu:Hide()
+
+    local activeSoundSelect
+    for idx, s in ipairs(ALERT_SOUNDS) do
+        local item = CreateFrame("Button", nil, soundMenu)
+        item:SetSize(136, 20)
+        item:SetPoint("TOPLEFT", 6, -6 - ((idx - 1) * 22))
+
+        local hl = item:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 0.82, 0, 0.22)
+
+        local check = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        check:SetPoint("LEFT", 4, 0)
+        check:SetText("|cff33ff66>|r")
+        item.check = check
+
+        local lbl = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        lbl:SetPoint("LEFT", 16, 0)
+        lbl:SetText(s.label)
+        item.lbl = lbl
+        item.soundKey = s.key
+
+        item:SetScript("OnClick", function()
+            if activeSoundSelect then
+                activeSoundSelect(s.key)
+            end
+            PlayAlertSound(s.key)
+            soundMenu:Hide()
         end)
+        soundMenu.items = soundMenu.items or {}
+        soundMenu.items[idx] = item
     end
 
-    local function HookSliderRelease(sliderWidget, resetFlag)
-        local target = sliderWidget.Slider or sliderWidget
-        if target and target.HookScript then
-            target:HookScript("OnMouseUp", function()
-                PreviewThresholdWarning(resetFlag)
-            end)
+    panel:HookScript("OnHide", function() soundMenu:Hide() end)
+
+    local function OpenSoundMenu(anchorBtn, currentKey, onSelect)
+        if soundMenu:IsShown() and soundMenu.anchor == anchorBtn then
+            soundMenu:Hide()
+            return
         end
+        soundMenu.anchor = anchorBtn
+        activeSoundSelect = onSelect
+        for _, item in ipairs(soundMenu.items) do
+            local isCur = (item.soundKey == currentKey)
+            item.check:SetShown(isCur)
+            item.lbl:SetTextColor(isCur and 1 or 0.9, isCur and 0.82 or 0.9, isCur and 0 or 0.9)
+        end
+        soundMenu:ClearAllPoints()
+        soundMenu:SetPoint("TOPLEFT", anchorBtn, "BOTTOMLEFT", 0, -2)
+        soundMenu:Show()
     end
 
-    HookSliderRelease(controls.warnAt, function() warned400 = false end)
-    HookSliderRelease(controls.lowAt, function() warned200 = false end)
-    HookSliderRelease(controls.criticalAt, function() warned50 = false end)
+    local function AddTierAlertControls(prefix, thresholdKey, defaultSound, resetFlag)
+        local subRow = CreateFrame("Frame", nil, panel)
+        subRow:SetSize(575, 22)
+        subRow:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 0, -2)
 
+        local chatKey = prefix .. "Chat"
+        local screenKey = prefix .. "Screen"
+        local soundKey = prefix .. "Sound"
+
+        local function MakeMiniCheck(parent, label, tip)
+            local cb = CreateFrame("CheckButton", nil, parent, "InterfaceOptionsCheckButtonTemplate")
+            cb:SetScale(0.84)
+            cb.Text:SetText(label)
+            cb.tooltipText = label
+            cb.tooltipRequirement = tip
+            return cb
+        end
+
+        local chatCb = MakeMiniCheck(subRow, "Chat", "Print a warning message in your chat window.")
+        chatCb:SetPoint("LEFT", 14, 0)
+
+        local screenCb = MakeMiniCheck(subRow, "Center Screen", "Show a Raid-style center-screen warning banner.")
+        screenCb:SetPoint("LEFT", 96, 0)
+
+        local soundLabel = subRow:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        soundLabel:SetPoint("LEFT", 245, 0)
+        soundLabel:SetText("Sound:")
+
+        local soundBtn = CreateFrame("Button", nil, subRow, "UIPanelButtonTemplate")
+        soundBtn:SetSize(128, 20)
+        soundBtn:SetPoint("LEFT", soundLabel, "RIGHT", 6, 0)
+
+        local testBtn = CreateFrame("Button", nil, subRow, "UIPanelButtonTemplate")
+        testBtn:SetSize(48, 20)
+        testBtn:SetPoint("LEFT", soundBtn, "RIGHT", 6, 0)
+        testBtn:SetText("Test")
+
+        local function GetSoundLabel(key)
+            for _, s in ipairs(ALERT_SOUNDS) do
+                if s.key == key then return s.label end
+            end
+            return "None"
+        end
+
+        local function RefreshTierRow()
+            local isOn = ((QuiverMasterDB[thresholdKey] or 0) > 0)
+            chatCb:SetChecked(QuiverMasterDB[chatKey] ~= false)
+            screenCb:SetChecked(QuiverMasterDB[screenKey] ~= false)
+
+            local curSound = QuiverMasterDB[soundKey] or defaultSound
+            soundBtn:SetText(GetSoundLabel(curSound))
+
+            chatCb:SetEnabled(isOn)
+            screenCb:SetEnabled(isOn)
+            soundBtn:SetEnabled(isOn)
+            testBtn:SetEnabled(isOn)
+            chatCb:SetAlpha(isOn and 1.0 or 0.45)
+            screenCb:SetAlpha(isOn and 1.0 or 0.45)
+            soundBtn:SetAlpha(isOn and 1.0 or 0.45)
+            testBtn:SetAlpha(isOn and 1.0 or 0.45)
+        end
+
+        chatCb:SetScript("OnClick", function(self)
+            QuiverMasterDB[chatKey] = self:GetChecked() and true or false
+        end)
+        screenCb:SetScript("OnClick", function(self)
+            QuiverMasterDB[screenKey] = self:GetChecked() and true or false
+        end)
+        soundBtn:SetScript("OnClick", function(self)
+            local cur = QuiverMasterDB[soundKey] or defaultSound
+            OpenSoundMenu(self, cur, function(pickedKey)
+                QuiverMasterDB[soundKey] = pickedKey
+                RefreshTierRow()
+            end)
+        end)
+
+        testBtn:SetScript("OnClick", function()
+            resetFlag()
+            if prefix == "critical" then
+                if QuiverMasterDB.criticalScreen ~= false then
+                    RaidNotice_AddMessage(RaidWarningFrame, "ALMOST OUT! (Test Alert)", ChatTypeInfo["RAID_WARNING"])
+                    UIErrorsFrame:AddMessage("ALMOST OUT! (Test Alert)", 1.0, 0.15, 0.15, 1.0, 6)
+                end
+                if QuiverMasterDB.criticalChat ~= false then
+                    print("|cffff2222QuiverMaster:|r ALMOST OUT! (Test Alert)")
+                end
+            elseif prefix == "low" then
+                if QuiverMasterDB.lowScreen ~= false then
+                    RaidNotice_AddMessage(RaidWarningFrame, "LOW AMMO WARNING! (Test Alert)", ChatTypeInfo["RAID_WARNING"])
+                end
+                if QuiverMasterDB.lowChat ~= false then
+                    print("|cffff6600QuiverMaster:|r LOW AMMO WARNING! (Test Alert)")
+                end
+            else
+                if QuiverMasterDB.warnScreen ~= false then
+                    RaidNotice_AddMessage(RaidWarningFrame, "Ammo Reminder (Test Alert)", ChatTypeInfo["SYSTEM"])
+                end
+                if QuiverMasterDB.warnChat ~= false then
+                    print("|cffffcc00QuiverMaster:|r Ammo Reminder (Test Alert)")
+                end
+            end
+            PlayAlertSound(QuiverMasterDB[soundKey] or defaultSound)
+        end)
+
+        table.insert(tierAlertRefreshers, RefreshTierRow)
+        lastAnchor = subRow
+        return RefreshTierRow
+    end
+
+    local refreshWarnRow
+    AddSlider("Ammo Reminder Threshold", "warnAt", 0, 1200, 50, function(v) return v == 0 and "0 (Off)" or tostring(v) end, function() if refreshWarnRow then refreshWarnRow() end end, -10)
+    refreshWarnRow = AddTierAlertControls("warn", "warnAt", "auction", function() warned400 = false end)
+
+    local refreshLowRow
+    AddSlider("Low Ammo Warning Threshold", "lowAt", 0, 800, 25, function(v) return v == 0 and "0 (Off)" or tostring(v) end, function() if refreshLowRow then refreshLowRow() end end, -8)
+    refreshLowRow = AddTierAlertControls("low", "lowAt", "raid", function() warned200 = false end)
+
+    local refreshCritRow
+    AddSlider("Critical Ammo Warning Threshold", "criticalAt", 0, 400, 10, function(v) return v == 0 and "0 (Off)" or tostring(v) end, function() if refreshCritRow then refreshCritRow() end end, -8)
+    refreshCritRow = AddTierAlertControls("critical", "criticalAt", "raid", function() warned50 = false end)
     local resetBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     resetBtn:SetSize(150, 24)
     resetBtn:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 4, -18)
@@ -1638,6 +1846,9 @@ local function CreateOptionsPanel()
         end
         if self.UpdateBossSubControls then
             self:UpdateBossSubControls()
+        end
+        for _, refreshFn in ipairs(tierAlertRefreshers) do
+            refreshFn()
         end
         UpdateRestockSummary()
     end
