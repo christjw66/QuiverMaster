@@ -1492,24 +1492,48 @@ local function CreateOptionsPanel()
             return
         end
 
-        local totalStacks = cap + overflow
-        local vendorArrows = totalStacks * 200
+        local kind = GetWeaponAmmoKind()
+        local ammoWord = (kind == BULLET) and "bullets" or "arrows"
 
         local totalAmmo, _, _, _, _, _, equippedCount, backupCount = GetAmmoState()
+        local currentVendorRounds = totalAmmo or 0
         local extraAmmo = 0
         if totalAmmo and totalAmmo > 0 and equippedCount and backupCount and backupCount > 0 then
             extraAmmo = math.min(equippedCount, backupCount)
+            currentVendorRounds = math.max(equippedCount, backupCount)
         end
+
+        local partialTopOff = 0
+        local rem = currentVendorRounds % 200
+        if rem > 0 then
+            partialTopOff = 200 - rem
+        end
+
+        local freeQuiverSlots, freeGeneralSlots = 0, 0
+        if kind then
+            freeQuiverSlots, freeGeneralSlots = GetFreeSlotBreakdown(kind)
+        end
+        local allowedOverflow = math.min(overflow, freeGeneralSlots)
+        local maxPhysicalAdd = partialTopOff + ((freeQuiverSlots + allowedOverflow) * 200)
+
+        local desiredRounds = (cap + overflow) * 200
+        local toBuy = math.max(0, math.min(desiredRounds - currentVendorRounds, maxPhysicalAdd))
+        local targetVendorRounds = currentVendorRounds + toBuy
+        local totalStacks = math.ceil(targetVendorRounds / 200)
+
+        local buyDeltaStr = (toBuy > 0)
+            and format("|cff33ff66+%d to buy|r", toBuy)
+            or "|cff8888880 to buy|r"
 
         if extraAmmo > 0 then
             restockSummaryText:SetText(format(
-                "|cffaaaaaaThese settings restock |cffffffff%d arrows|r (%d stacks) — |cff33ff66%d total|r with other ammo|r",
-                vendorArrows, totalStacks, vendorArrows + extraAmmo
+                "|cffaaaaaaRestock target: |cffffffff%d %s|r (%d stacks) — |cff33ff66%d total|r with other ammo | You have |cffffffff%d|r (%s)|r",
+                targetVendorRounds, ammoWord, totalStacks, targetVendorRounds + extraAmmo, currentVendorRounds, buyDeltaStr
             ))
         else
             restockSummaryText:SetText(format(
-                "|cffaaaaaaThese settings restock |cffffffff%d arrows|r (%d stacks) total|r",
-                vendorArrows, totalStacks
+                "|cffaaaaaaRestock target: |cffffffff%d %s|r (%d stacks) | You have |cffffffff%d|r (%s)|r",
+                targetVendorRounds, ammoWord, totalStacks, currentVendorRounds, buyDeltaStr
             ))
         end
     end

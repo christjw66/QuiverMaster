@@ -7,13 +7,13 @@
 ## Quick Features
 
 - **Smart Exact-Round Vendor Auto-Restock** (matches equipped Bows/Crossbows/Guns; buys exact rounds to fill partial stacks first)
-- **Dynamic Quiver Cap & Overflow Buffer Sliders** (scales to your quiver slots + `0–10` extra bag overflow stacks)
+- **Dynamic Quiver Cap & Overflow Buffer Sliders** (scales to your quiver slots + 0–10 extra bag overflow stacks)
 - **Auto-Equip Best Ammo & Hot-Swap** (automatically equips highest item-level usable ammo, even mid-combat)
 - **Boss / Trash Quick-Swap & Boss Lesser-Ammo Alert** (cycles 2–3+ ammo types via HUD button, action bar drag, minimap right-click, or keybind)
 - **6 Visual HUD Themes + Live Custom Style Builder** (**Classic**, **Black Modern**, **Slate**, **Hunter Green**, **Quiver Leather**, **Borderless**, and custom RGBA/border controls)
 - **Quiver Sorting & Overflow Bag Consolidation** (automatically merges partial stacks and moves loose ammo into quiver slots)
 - **Combat Ammo & Time-Left HUD** (live shot counts, quiver vs. bag breakdown tooltip, and combat duration estimate)
-- **Gold-Aware Restocking & Low-Ammo Alerts** (reputation-aware pricing, `0–5g` gold reserve protection, and sound/visual warnings)
+- **Gold-Aware Restocking & Low-Ammo Alerts** (reputation-aware pricing, 0–5g gold reserve protection, and sound/visual warnings)
 - **Minimap & Addon Drawer Integration** (native draggable minimap icon + automatic EllesmereUI/ElvUI drawer support)
 - **Zero External Dependencies** (pure Blizzard API, lightweight memory footprint)
 
@@ -24,8 +24,8 @@
 ### Exact-Round Vendor Auto-Restock & Overflow Buffers
 - **Matches Equipped Ranged Weapon:** Automatically detects your currently equipped ranged weapon when you open a merchant window—buying **Arrows** for Bows and Crossbows, or **Bullets** for Guns.
 - **Exact Individual-Round Top-Off:** Because WoW's vendor UI only lets players manually buy full 200-round stacks, QuiverMaster uses the merchant API to buy the **exact number of individual rounds** needed to top off partial stacks first, then buys full stacks up to your configured cap—even while carrying higher-level Auction House or crafted Boss ammo in your quiver.
-- **Dynamic Quiver Cap & Overflow Sliders:** Set a Vendor Restock Cap that automatically scales to your equipped quiver's slot count (or cap lower to reserve slots for crafted/AH ammo), plus an Overflow Vendor Restock slider (`0–10` extra stacks) to store buffer stacks in your general bags for long raids or dungeon runs.
-- **Gold-Aware Pricing & Gold Reserve:** Reads the vendor's actual reputation-discounted price so low-gold characters never trigger insufficient-funds errors, and enforces your Vendor Restock Gold Reserve (`0–5g`) so restocking never spends gold needed for repairs, flight paths, or training.
+- **Dynamic Quiver Cap & Overflow Sliders:** Set a Vendor Restock Cap that automatically scales to your equipped quiver's slot count (or cap lower to reserve slots for crafted/AH ammo), plus an Overflow Vendor Restock slider (0–10 extra stacks) to store buffer stacks in your general bags for long raids or dungeon runs.
+- **Gold-Aware Pricing & Gold Reserve:** Reads the vendor's actual reputation-discounted price so low-gold characters never trigger insufficient-funds errors, and enforces your Vendor Restock Gold Reserve (0–5g) so restocking never spends gold needed for repairs, flight paths, or training.
 
 ### Auto-Equip, Boss/Trash Quick-Swap & Boss Lesser-Ammo Alert
 - **Automatic Best-Ammo Equip:** Automatically equips the highest item-level usable arrows or bullets in your bags (safely respecting combat lockdowns and hot-swapping immediately if your active stack runs out).
@@ -37,7 +37,7 @@
 
 ### Visual HUD Themes & Live Custom Style Builder
 - **6 One-Click Theme Presets:** Match your UI scheme under **Options -> AddOns -> QuiverMaster -> Themes** (or `/qm themes`) with live preview cards for **Classic**, **Black Modern**, **Slate**, **Hunter Green**, **Quiver Leather**, and **Borderless**.
-- **Live Custom Style Builder:** Design your own HUD look with RGBA background and border color pickers, border toggle, 4 border styles (**Solid**, **Double**, **Tooltip**, **Gold Trim**), and `1px–3px` border thickness.
+- **Live Custom Style Builder:** Design your own HUD look with RGBA background and border color pickers, border toggle, 4 border styles (**Solid**, **Double**, **Tooltip**, **Gold Trim**), and 1px–3px border thickness.
 
 ### Combat Ammo HUD, Timer & Low-Ammo Warnings
 - **Live Combat Readout:** Displays your active ammo count and icon alongside your total backup reserve count and icon, shows a quiver vs. main-bag breakdown on hover, and estimates combat time remaining once you start shooting.
