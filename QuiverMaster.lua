@@ -1271,12 +1271,18 @@ local function CreateOptionsPanel()
     panel.name = "QuiverMaster"
     optionsPanel = panel
 
+    local headerIcon = panel:CreateTexture(nil, "ARTWORK")
+    headerIcon:SetSize(28, 28)
+    headerIcon:SetPoint("TOPLEFT", 16, -14)
+    headerIcon:SetTexture("Interface\\AddOns\\QuiverMaster\\icon")
+    headerIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetPoint("LEFT", headerIcon, "RIGHT", 10, 0)
     title:SetText("QuiverMaster")
 
     local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+    subtitle:SetPoint("TOPLEFT", headerIcon, "BOTTOMLEFT", 0, -6)
     subtitle:SetText("Configure ammo automation, vendor restocking, warnings, and HUD scale.")
 
     local controls = {}
@@ -1304,7 +1310,7 @@ local function CreateOptionsPanel()
         { label = "Auto-Shuffle Overflow into Quiver", tooltip = "Consolidates partial stacks and moves ammo from general bags into open quiver slots.", key = "autoShuffle", col = 1, onChange = function(val)
             if val then QueueShuffle() end
         end },
-        { label = "Auto-Restock Ammo at Vendors", tooltip = "Automatically buys ammo to fill your quiver when talking to a merchant.", key = "autoRestock", col = 1 },
+        { label = "Auto-Restock Ammo at Vendors", tooltip = "Automatically buys the highest usable ammo matching your currently equipped ranged weapon (Arrows for Bows/Crossbows, Bullets for Guns) when talking to a merchant.", key = "autoRestock", col = 1 },
     }
 
     local col2X = 300
@@ -1351,13 +1357,24 @@ local function CreateOptionsPanel()
     local lastAnchor = bottomLeftCheckbox
     local sliderCounter = 0
 
-    local function AddSlider(label, key, minVal, maxVal, step, formatFunc, onChange, offsetY)
+    local function AddSlider(label, key, minVal, maxVal, step, formatFunc, onChange, offsetY, tooltip)
         sliderCounter = sliderCounter + 1
         local sliderName = "QuiverMasterSlider" .. sliderCounter
 
         local row = CreateFrame("Frame", nil, panel)
         row:SetSize(575, 26)
         row:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 0, offsetY or -12)
+
+        if tooltip then
+            row:EnableMouse(true)
+            row:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+                GameTooltip:AddLine(label, 1, 0.82, 0)
+                GameTooltip:AddLine(tooltip, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
 
         local titleText = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         titleText:SetPoint("LEFT", 4, 0)
@@ -1502,7 +1519,7 @@ local function CreateOptionsPanel()
         if v == 0 then return "0 (Off)" end
         if v >= maxSlots then return format("%d (Full - %d)", maxSlots, maxSlots * 200) end
         return format("%d stacks (%d)", v, v * 200)
-    end, function() UpdateRestockSummary() end, -28)
+    end, function() UpdateRestockSummary() end, -28, "Matches your equipped ranged weapon (Arrows for Bows/Crossbows, Bullets for Guns) and buys the highest usable ammo up to this many quiver stacks.")
 
     AddSlider("Overflow Vendor Restock (Bag Stacks)", "restockOverflowStacks", 0, 10, 1, function(v)
         return v == 0 and "0 (Quiver Only)" or format("+%d stacks (%d)", v, v * 200)
@@ -1905,6 +1922,69 @@ local function OpenOptionsPanel()
     end
 end
 
+local function CreateMinimapButton()
+    if _G["LibDBIcon10_QuiverMaster"] or not Minimap then return end
+
+    local btn = CreateFrame("Button", "LibDBIcon10_QuiverMaster", Minimap)
+    btn:SetSize(31, 31)
+    btn:SetFrameStrata("MEDIUM")
+    btn:SetFrameLevel(8)
+    btn:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    btn:RegisterForDrag("LeftButton")
+
+    local overlay = btn:CreateTexture(nil, "OVERLAY")
+    overlay:SetSize(53, 53)
+    overlay:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    overlay:SetPoint("TOPLEFT")
+
+    local icon = btn:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(20, 20)
+    icon:SetTexture("Interface\\AddOns\\QuiverMaster\\icon")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetPoint("CENTER", 0, 1)
+    btn.icon = icon
+
+    local function UpdatePosition()
+        local angle = math.rad((QuiverMasterDB and QuiverMasterDB.minimapAngle) or 220)
+        local radius = 80
+        btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+    end
+    UpdatePosition()
+
+    btn:SetScript("OnDragStart", function(self)
+        self:SetScript("OnUpdate", function()
+            local mx, my = Minimap:GetCenter()
+            local cx, cy = GetCursorPosition()
+            local scale = Minimap:GetEffectiveScale()
+            local angle = math.deg(math.atan2((cy / scale) - my, (cx / scale) - mx))
+            QuiverMasterDB.minimapAngle = angle
+            self:ClearAllPoints()
+            UpdatePosition()
+        end)
+    end)
+    btn:SetScript("OnDragStop", function(self)
+        self:SetScript("OnUpdate", nil)
+    end)
+
+    btn:SetScript("OnClick", function(_, mouseBtn)
+        if mouseBtn == "RightButton" then
+            QuiverMaster_CycleAmmo()
+        else
+            OpenOptionsPanel()
+        end
+    end)
+
+    btn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("QuiverMaster", 1, 0.82, 0)
+        GameTooltip:AddLine("Left-Click: Open Settings", 0.3, 0.9, 0.5)
+        GameTooltip:AddLine("Right-Click: Quick-Swap Ammo", 0.6, 0.85, 1)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
 QM:RegisterEvent("ADDON_LOADED")
 QM:RegisterEvent("PLAYER_ENTERING_WORLD")
 QM:RegisterEvent("PLAYER_TARGET_CHANGED")
@@ -1925,6 +2005,7 @@ QM:SetScript("OnEvent", function(_, event, arg1)
         end
         CreateHUD()
         CreateOptionsPanel()
+        CreateMinimapButton()
     elseif event == "PLAYER_ENTERING_WORLD" then
         C_Timer.After(1.5, function()
             ShuffleOverflowToQuiver()
