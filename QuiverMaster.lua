@@ -838,7 +838,7 @@ local function RestockAmmoFromVendor()
     local kind = GetWeaponAmmoKind()
     if not kind then return end
 
-    local total, _, inBags, _, totalSlots = GetAmmoState()
+    local total, _, _, _, totalSlots = GetAmmoState()
     if not total or totalSlots == 0 then return end
 
     local quiverCapSetting = QuiverMasterDB.restockQuiverCap
@@ -847,15 +847,6 @@ local function RestockAmmoFromVendor()
 
     local quiverTargetStacks = math.min(quiverCapSetting, totalSlots)
     if quiverTargetStacks <= 0 and overflowSetting <= 0 then return end
-
-    local _, freeGeneralSlots = GetFreeSlotBreakdown(kind)
-    local stackCap = 200
-    local currentBagStacks = math.ceil((inBags or 0) / stackCap)
-    local allowedOverflowStacks = math.min(overflowSetting, currentBagStacks + freeGeneralSlots)
-
-    local targetRounds = (quiverTargetStacks + allowedOverflowStacks) * stackCap
-    local roundsNeeded = targetRounds - total
-    if roundsNeeded <= 0 then return end
 
     local playerLevel = UnitLevel("player") or 1
     local bestMerchant
@@ -902,8 +893,41 @@ local function RestockAmmoFromVendor()
 
     if not bestMerchant then return end
 
+    local stackCap = bestMerchant.stackSize or 200
+    local vendorTotal, vendorInBags = 0, 0
+    local partialTopOff = 0
+
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        local isQuiver = IsQuiverBag(bag, kind)
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and info.itemID == bestMerchant.id then
+                local count = info.stackCount or 0
+                vendorTotal = vendorTotal + count
+                if not isQuiver then
+                    vendorInBags = vendorInBags + count
+                end
+                if partialTopOff == 0 and count > 0 and count < stackCap then
+                    partialTopOff = stackCap - count
+                end
+            end
+        end
+    end
+
+    local freeQuiverSlots, freeGeneralSlots = GetFreeSlotBreakdown(kind)
+    local currentBagStacks = math.ceil(vendorInBags / stackCap)
+    local allowedOverflowStacks = math.min(overflowSetting, currentBagStacks + freeGeneralSlots)
+
+    local targetRounds = (quiverTargetStacks + allowedOverflowStacks) * stackCap
+    local roundsNeeded = targetRounds - vendorTotal
+
+    local maxPhysicalAdd = partialTopOff + ((freeQuiverSlots + math.max(0, allowedOverflowStacks - currentBagStacks)) * stackCap)
+    roundsNeeded = math.min(roundsNeeded, maxPhysicalAdd)
+    if roundsNeeded <= 0 then return end
+
     local cappedByGold = false
-    local maxBatch = bestMerchant.stackSize or 200
+    local maxBatch = stackCap
+
     if (bestMerchant.price or 0) > 0 then
         local reserveCopper = (QuiverMasterDB.restockGoldReserve or 0) * 10000
         local spendable = math.max(0, (GetMoney() or 0) - reserveCopper - 1)
@@ -921,21 +945,6 @@ local function RestockAmmoFromVendor()
             roundsNeeded = maxAffordable
             cappedByGold = true
         end
-    end
-
-    local partialTopOff = 0
-    for bag = 0, (NUM_BAG_SLOTS or 4) do
-        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
-            local info = C_Container.GetContainerItemInfo(bag, slot)
-            if info and info.itemID == bestMerchant.id then
-                local count = info.stackCount or 0
-                if count > 0 and count < maxBatch then
-                    partialTopOff = maxBatch - count
-                    break
-                end
-            end
-        end
-        if partialTopOff > 0 then break end
     end
 
     local remaining = roundsNeeded
