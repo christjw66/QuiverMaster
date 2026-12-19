@@ -1,72 +1,57 @@
 # QuiverMaster
 
-**QuiverMaster** is a lightweight, zero-dependency ammo manager for **WoW Classic** Hunters. It automatically equips your highest-tier usable ammo, keeps your quiver sorted, refills exact rounds at merchants based on your equipped weapon, and tracks your remaining shots and combat time right on your screen.
+All-in-one Hunter ammo & quiver manager for **WoW Forever** and **Classic**, featuring Boss/Trash quick-swap, exact-round vendor restocking, quiver auto-sorting, and a live ammo & combat time-left HUD.
 
 ---
 
-## Quick Features
-
-- **Smart Exact-Round Vendor Auto-Restock** (matches equipped Bows/Crossbows/Guns; buys exact rounds to fill partial stacks first)
-- **Dynamic Quiver Cap & Overflow Buffer Sliders** (scales to your quiver slots + 0–10 extra bag overflow stacks)
-- **Auto-Equip Best Ammo & Hot-Swap** (automatically equips highest item-level usable ammo, even mid-combat)
-- **Boss / Trash Quick-Swap & Boss Lesser-Ammo Alert** (cycles 2–3+ ammo types via HUD button, action bar drag, minimap right-click, or keybind)
-- **6 Visual HUD Themes + Live Custom Style Builder** (**Classic**, **Black Modern**, **Slate**, **Hunter Green**, **Quiver Leather**, **Borderless**, and custom RGBA/border controls)
-- **Quiver Sorting & Overflow Bag Consolidation** (automatically merges partial stacks and moves loose ammo into quiver slots)
-- **Combat Ammo & Time-Left HUD** (live shot counts, quiver vs. bag breakdown tooltip, and combat duration estimate)
-- **Gold-Aware Restocking & Low-Ammo Alerts** (reputation-aware pricing, 0–5g gold reserve protection, and sound/visual warnings)
-- **Minimap & Addon Drawer Integration** (native draggable minimap icon + automatic EllesmereUI/ElvUI drawer support)
-- **Zero External Dependencies** (pure Blizzard API, lightweight memory footprint)
+### Quick Features
+- **Live Ammo & Combat Time-Left HUD:** Tracks equipped and backup ammo counts separately, estimates combat burn rate in minutes remaining, and supports 6 built-in themes plus a live Custom Style builder.
+- **Boss / Trash Quick-Swap & Upward Alert:** Alerts you when targeting Raid or 5-Man Dungeon bosses with lesser ammo equipped and lets you swap via HUD click, Action Bar macro button, or keybind.
+- **Exact-Round Vendor Auto-Restock:** Automatically detects your equipped ranged weapon (**Arrows** for Bows/Crossbows, **Bullets** for Guns) and buys the exact rounds needed to top off partial and empty stacks.
+- **Live Restock Preview & Gold Reserve:** Shows your current vendor ammo count, exact net rounds to buy (`+X to buy`), and grand total with backup ammo right inside the options panel while protecting your gold reserve.
+- **Quiver Overflow Auto-Sorting:** Automatically merges partial stacks and moves ammo from general bags into open quiver or ammo pouch slots.
+- **Three-Tier Customizable Ammo Alerts:** Configurable **Ammo Reminder**, **Low Ammo**, and **Critical Ammo** thresholds (set any slider to 0 to disable) with per-tier **Chat**, **Center-Screen**, and **Sound** dropdown controls plus live **Test** buttons.
+- **Minimap & Addon Drawer Icon:** Native minimap button (also detected by UI drawers like ElvUI and EllesmereUI) for one-click settings access or right-click ammo swapping.
 
 ---
 
-## Feature Descriptions
+### Feature Descriptions
 
-### Exact-Round Vendor Auto-Restock & Overflow Buffers
-- **Matches Equipped Ranged Weapon:** Automatically detects your currently equipped ranged weapon when you open a merchant window—buying **Arrows** for Bows and Crossbows, or **Bullets** for Guns.
-- **Exact Individual-Round Top-Off:** Because WoW's vendor UI only lets players manually buy full 200-round stacks, QuiverMaster uses the merchant API to buy the **exact number of individual rounds** needed to top off partial stacks first, then buys full stacks up to your configured cap—even while carrying higher-level Auction House or crafted Boss ammo in your quiver.
-- **Dynamic Quiver Cap & Overflow Sliders:** Set a Vendor Restock Cap that automatically scales to your equipped quiver's slot count (or cap lower to reserve slots for crafted/AH ammo), plus an Overflow Vendor Restock slider (0–10 extra stacks) to store buffer stacks in your general bags for long raids or dungeon runs.
-- **Gold-Aware Pricing & Gold Reserve:** Reads the vendor's actual reputation-discounted price so low-gold characters never trigger insufficient-funds errors, and enforces your Vendor Restock Gold Reserve (0–5g) so restocking never spends gold needed for repairs, flight paths, or training.
+#### Live Ammo HUD & Theme Customization
+- **Separate Equipped & Backup Readout:** Displays your currently loaded ammo count alongside your reserve ammo count with inline icons, color-coded by your warning thresholds.
+- **Combat Burn-Rate Estimator:** Measures shots fired during combat to calculate your average rounds per minute and display live estimated combat time remaining.
+- **6 Built-In Themes + Custom Style Builder:** Choose between **Classic**, **Black Modern**, **Slate**, **Hunter Green**, **Quiver Leather**, and **Borderless**, or customize background RGBA, border toggle/color, border style (Solid, Double, Tooltip, Gold Trim), and border thickness (1px–3px).
 
-### Auto-Equip, Boss/Trash Quick-Swap & Boss Lesser-Ammo Alert
-- **Automatic Best-Ammo Equip:** Automatically equips the highest item-level usable arrows or bullets in your bags (safely respecting combat lockdowns and hot-swapping immediately if your active stack runs out).
-- **Multi-Ammo Quick-Swap Button:** Unchecking Auto-Equip Best Ammo enables a square next-ammo icon button on the HUD (which you can also drag onto any Action Bar slot with live icon updates) to cycle smoothly across 2, 3, or more usable ammo types.
-- **Upward-Growing Boss Lesser-Ammo Alert:** When targeting a Raid or Dungeon boss while wearing lesser ammo, an upward-growing alert pill appears right above the HUD so you can swap in one click—or ignore it if you're intentionally saving expensive Boss ammo on progression pulls or lower-level farms.
+#### Boss / Trash Quick-Swap & Upward HUD Alert
+- **Boss Lesser-Ammo Alert:** Detects Raid bosses and level-appropriate 5-Man Dungeon bosses when you are carrying higher item-level ammo in your bags and pops an upward alert banner above the HUD.
+- **Action Bar Draggable Swap Button & Keybind:** Click the HUD swap icon, drag it onto any Action Bar slot to create a self-updating `/qm swap` macro, or bind a key under **Options -> Key Bindings -> QuiverMaster**.
 
-### Quiver Organization & Overflow Shuffling
-- **Automatic Stack Consolidation:** Automatically merges partial stacks of matching ammo and moves loose stacks from your general bags into open quiver or ammo pouch slots as space frees up.
+#### Exact-Round Vendor Auto-Restock & Overflow Buffers
+- **Equipped Ranged Weapon Matching:** Automatically buys **Arrows** when a Bow or Crossbow is equipped and **Bullets** when a Gun is equipped, selecting the highest usable vendor tier while skipping restocks if you are carrying higher-level crafted or Auction House ammo.
+- **Dynamic Quiver Cap & Overflow Sliders:** Scales automatically to your equipped quiver or ammo pouch slots, supports 0–10 overflow bag stacks, and displays a live summary of your current vendor count and exact `+X to buy` rounds before you visit a merchant.
+- **Reputation-Aware Gold Reserve:** Protects 0–5g in your bags so vendor restocking never leaves you without travel or repair money.
+- **Automatic Quiver Sorting:** Consolidates partial stacks and shifts ammo from general bags into open quiver slots whenever bags update or combat ends.
 
-### Visual HUD Themes & Live Custom Style Builder
-- **6 One-Click Theme Presets:** Match your UI scheme under **Options -> AddOns -> QuiverMaster -> Themes** (or `/qm themes`) with live preview cards for **Classic**, **Black Modern**, **Slate**, **Hunter Green**, **Quiver Leather**, and **Borderless**.
-- **Live Custom Style Builder:** Design your own HUD look with RGBA background and border color pickers, border toggle, 4 border styles (**Solid**, **Double**, **Tooltip**, **Gold Trim**), and 1px–3px border thickness.
-
-### Combat Ammo HUD, Timer & Low-Ammo Warnings
-- **Live Combat Readout:** Displays your active ammo count and icon alongside your total backup reserve count and icon, shows a quiver vs. main-bag breakdown on hover, and estimates combat time remaining once you start shooting.
-- **Customizable Threshold Alerts:** Configure Reminder, Low Ammo, and Critical Ammo thresholds with sound alerts and HUD scaling under **Options -> AddOns -> QuiverMaster** (or `/qm`).
-
-### Minimap & Addon Drawer Button
-- **Instant Access:** Includes a draggable minimap icon that automatically integrates into addon drawers like **EllesmereUI** and **ElvUI**.
-- **Quick Controls:** **Left-Click** to open the QuiverMaster settings panel, or **Right-Click** to quick-swap between your usable ammo types.
+#### Three-Tier Customizable Ammo Alerts
+- **Independent Threshold Sliders (0 = Off):** Set custom round thresholds for **Ammo Reminder**, **Low Ammo Warning**, and **Critical Ammo Warning**, or slide any tier to `0 (Off)` to disable it completely.
+- **Per-Tier Chat, Center-Screen & Sound Controls:** Independently toggle **Chat** messages and **Center-Screen** raid-style banners for each tier, pick from 9 built-in combat alert sounds (**Raid Warning**, **Battle Horn**, **Ready Check**, **Alarm Clock**, **Timer Bell**, **Minimap Ping**, **PvP Chime**, **Auction Bell**, or **None**) via a popup selector, and preview any tier instantly with its **Test** button.
 
 ---
 
-## Slash Commands & Keybindings
-
-- `/qm` — Open the QuiverMaster options panel
-- `/quivermaster` — Open the QuiverMaster options panel
-- `/qm themes` — Open the HUD Themes & Custom Style Builder tab
-- `/qm swap` — Cycle/swap between your usable ammo types (Boss / Trash)
-- `/qm restock` — Manually trigger vendor ammo restock while at a merchant
-- `/qm shuffle` — Consolidate and move loose ammo from bags into your quiver
-- `/qm hud` — Toggle the ammo HUD visibility on or off
-- `/qm lock` — Lock or unlock the ammo HUD frame position
-- `/qm reset` — Reset the ammo HUD position to the center of the screen
-- `/qm status` — Print current ammo counts, equipped weapon type, and restock cap status in chat
-
-- **Keybindings:** Open **Esc -> Key Bindings -> QuiverMaster** to bind **Quick-Swap Ammo** to any key or mouse button.
+### Slash Commands
+- `/qm` or `/quivermaster` — Open the QuiverMaster options panel
+- `/qm themes` — Open HUD Themes & Custom Style Builder
+- `/qm swap` — Quick-swap between usable ammo types in your bags
+- `/qm bossalert` — Toggle Boss lesser-ammo HUD alert
+- `/qm equip` — Toggle Better Ammo HUD Alert
+- `/qm shuffle` — Toggle automatic quiver overflow sorting
+- `/qm restock` — Toggle vendor auto-restock
+- `/qm hud` — Show or hide the ammo HUD
+- `/qm lock` — Lock or unlock the ammo HUD position
+- `/qm reset` — Reset the ammo HUD position to screen center
 
 ---
 
-## Installation
-
-1. Install directly through the **CurseForge App** (search for **QuiverMaster**), or download the latest release `.zip` and extract the `QuiverMaster` folder into your `Interface\AddOns\` directory.
+### Installation
+1. Download and extract the `QuiverMaster` folder into `World of Warcraft/_classic_era_/Interface/AddOns/` (or your WoW client's `Interface/AddOns/` directory).
 2. Restart World of Warcraft or type `/reload`.

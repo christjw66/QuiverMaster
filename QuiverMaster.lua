@@ -977,10 +977,18 @@ local function RestockAmmoFromVendor()
 
     local targetRounds = (quiverTargetStacks + allowedOverflowStacks) * stackCap
     local roundsNeeded = targetRounds - vendorTotal
-
-    local maxPhysicalAdd = partialTopOff + ((freeQuiverSlots + math.max(0, allowedOverflowStacks - currentBagStacks)) * stackCap)
-    roundsNeeded = math.min(roundsNeeded, maxPhysicalAdd)
     if roundsNeeded <= 0 then return end
+
+    local cappedBySpace = false
+    local maxPhysicalAdd = partialTopOff + ((freeQuiverSlots + math.max(0, allowedOverflowStacks - currentBagStacks)) * stackCap)
+    if maxPhysicalAdd <= 0 then
+        print("|cff33ff66QuiverMaster:|r Skipped vendor restock (quiver and bags are full).")
+        return
+    end
+    if maxPhysicalAdd < roundsNeeded then
+        roundsNeeded = maxPhysicalAdd
+        cappedBySpace = true
+    end
 
     local cappedByGold = false
     local maxBatch = stackCap
@@ -1019,6 +1027,8 @@ local function RestockAmmoFromVendor()
     local function FinishRestock()
         if cappedByGold then
             print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (limited by gold / reserve).", boughtSoFar, bestMerchant.name))
+        elseif cappedBySpace then
+            print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (limited by bag / quiver space).", boughtSoFar, bestMerchant.name))
         else
             print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (up to %d).", boughtSoFar, bestMerchant.name, targetRounds))
         end
