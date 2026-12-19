@@ -558,7 +558,7 @@ local function EvaluateEquipHint()
             kind = inCombat and "boss_combat" or "boss",
             target = highest,
             text = inCombat
-                and format("|cffff4444Boss Fight:|r Lesser ammo equipped (%s in bags)", highest.plainName)
+                and format("|cffff4444Boss Fight:|r Lesser ammo equipped — Feign Death to swap (%s)", highest.plainName)
                 or format("|cffffaa00Boss Targeted:|r Lesser ammo equipped — swap to %s?", highest.plainName),
         }
     end
@@ -849,10 +849,16 @@ UpdateTrackingAndHUD = function()
     local hudWidth = hudFrame.text:GetStringWidth() + (showSwap and 42 or 22)
     hudFrame:SetWidth(hudWidth)
 
+    local inCombat = InCombat()
     if hudFrame.swapBtn then
         if showSwap then
             hudFrame.swapBtn.icon:SetTexture(nextSwap.icon or 132382)
-            if hint then
+            hudFrame.swapBtn:SetEnabled(not inCombat)
+            hudFrame.swapBtn:SetAlpha(inCombat and 0.35 or 1.0)
+            hudFrame.swapBtn.icon:SetDesaturated(inCombat)
+            if inCombat then
+                SetPillBorderColor(hudFrame.swapBtn, 0.55, 0.20, 0.20, 0.85)
+            elseif hint then
                 SetPillBorderColor(hudFrame.swapBtn, 1.0, 0.78, 0.1, 1.0)
             else
                 ApplyPillVisuals(hudFrame.swapBtn, GetThemeConfig(QuiverMasterDB.hudTheme or "classic"))
@@ -862,6 +868,10 @@ UpdateTrackingAndHUD = function()
         else
             hudFrame.swapBtn:Hide()
         end
+    end
+
+    if hudFrame.alertBar then
+        hudFrame.alertBar:SetEnabled(not inCombat)
     end
 
     -- Upward-growing alert pill anchored directly above the compact 1-line HUD
@@ -1218,8 +1228,12 @@ local function CreateHUD()
     alertBar:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Ammo Swap Reminder", 1, 0.82, 0)
-        GameTooltip:AddLine("Click here or the HUD icon to equip recommended ammo.", 0.3, 0.9, 0.5)
-        GameTooltip:AddLine("Ignore if intentionally saving Boss ammo.", 0.7, 0.7, 0.7)
+        if InCombat() then
+            GameTooltip:AddLine("Locked in combat (Feign Death to swap).", 1.0, 0.30, 0.30)
+        else
+            GameTooltip:AddLine("Click here or the HUD icon to equip recommended ammo.", 0.3, 0.9, 0.5)
+            GameTooltip:AddLine("Ignore if intentionally saving Boss ammo.", 0.7, 0.7, 0.7)
+        end
         GameTooltip:Show()
     end)
     alertBar:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1319,8 +1333,12 @@ local function CreateHUD()
         if nextAmmo then
             GameTooltip:AddDoubleLine("Switch to:", format("%s (%d)", nextAmmo.name, nextAmmo.count or 0), 0.8, 0.8, 0.8, 1, 1, 1)
         end
-        GameTooltip:AddLine("Click: Swap Boss / Trash ammo", 0.3, 0.9, 0.5)
-        GameTooltip:AddLine("Drag: Place onto any Action Bar slot", 0.6, 0.85, 1)
+        if InCombat() then
+            GameTooltip:AddLine("Locked in combat (Feign Death to swap).", 1.0, 0.30, 0.30)
+        else
+            GameTooltip:AddLine("Click: Swap Boss / Trash ammo", 0.3, 0.9, 0.5)
+            GameTooltip:AddLine("Drag: Place onto any Action Bar slot", 0.6, 0.85, 1)
+        end
         GameTooltip:Show()
     end)
     swapBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
