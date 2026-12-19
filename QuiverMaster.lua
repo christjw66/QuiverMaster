@@ -84,6 +84,7 @@ local lastTotal = nil
 local lastEquipTime = 0
 local shufflePending = false
 local lastAlertKey = nil
+local bossTestUntil = 0
 local warned400 = false
 local warned200 = false
 local warned50 = false
@@ -523,6 +524,17 @@ local function EvaluateEquipHint()
     if not (QuiverMasterDB and QuiverMasterDB.enabled) then return nil end
     if UnitIsDeadOrGhost("player") then return nil end
 
+    if GetTime() < bossTestUntil then
+        local highest = GetUsableAmmoExtremes()
+        local sampleName = (highest and highest.plainName) or "Boss Ammo"
+        return {
+            kind = "boss",
+            target = highest,
+            isTest = true,
+            text = format("|cffffaa00Boss Targeted (Test):|r Lesser ammo equipped — swap to %s?", sampleName),
+        }
+    end
+
     local kind = GetWeaponAmmoKind()
     if not kind then return nil end
 
@@ -657,6 +669,11 @@ local function SyncSwapMacro(nextAmmo, createIfMissing)
 end
 
 function QuiverMaster_CycleAmmo()
+    if GetTime() < bossTestUntil then
+        bossTestUntil = 0
+        UpdateTrackingAndHUD()
+        return
+    end
     if UnitIsDeadOrGhost("player") then return end
     if InCombat() then
         print("|cff33ff66QuiverMaster:|r Cannot swap ammo while in combat.")
@@ -784,7 +801,10 @@ end
 
 UpdateTrackingAndHUD = function()
     if not hudFrame then return end
-    if not (QuiverMasterDB and QuiverMasterDB.enabled and QuiverMasterDB.hud) then
+    local isTestingBoss = (GetTime() < bossTestUntil)
+    hudFrame:SetFrameStrata(isTestingBoss and "DIALOG" or "MEDIUM")
+
+    if not isTestingBoss and not (QuiverMasterDB and QuiverMasterDB.enabled and QuiverMasterDB.hud) then
         hudFrame:Hide()
         return
     end
@@ -889,10 +909,11 @@ UpdateTrackingAndHUD = function()
             hudFrame.alertBar:Show()
 
             local baseKind = (hint.kind == "boss_combat") and "boss" or hint.kind
-            local alertKey = baseKind .. ":" .. tostring(hint.target.id)
+            local targetId = (hint.target and hint.target.id) or "test"
+            local alertKey = baseKind .. ":" .. tostring(targetId)
             if lastAlertKey ~= alertKey then
                 lastAlertKey = alertKey
-                if baseKind == "boss" and not InCombat() then
+                if baseKind == "boss" and not InCombat() and not hint.isTest then
                     PlayAlertSound(QuiverMasterDB.bossAmmoSound or "ready")
                 end
             end
@@ -1528,6 +1549,13 @@ local function CreateOptionsPanel()
 
     bossTestBtn:SetScript("OnClick", function()
         PlayAlertSound((QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready")
+        bossTestUntil = GetTime() + 5
+        UpdateTrackingAndHUD()
+        C_Timer.After(5.05, function()
+            if GetTime() >= bossTestUntil then
+                UpdateTrackingAndHUD()
+            end
+        end)
     end)
 
     function panel:UpdateBossSubControls()
