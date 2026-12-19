@@ -18,6 +18,7 @@ local defaults = {
     enabled = true,
     autoEquip = true,
     bossAmmoAlert = true,
+    bossAmmoSound = "ready",
     bossAlertRaid = true,
     bossAlertDungeon = true,
     autoShuffle = true,
@@ -314,9 +315,10 @@ local function IsInSupportedInstance()
     return false, instanceType
 end
 
-local inBossEncounter = false
-
 local function IsBossTarget()
+    if not (UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")) then
+        return false
+    end
     local inInst, instType = IsInSupportedInstance()
     if not inInst then return false end
 
@@ -327,30 +329,16 @@ local function IsBossTarget()
         return false
     end
 
-    if inBossEncounter then
-        return true
-    end
-
-    if not (UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")) then
-        return false
-    end
-
     if UnitIsBossMob and UnitIsBossMob("target") then
         return true
     end
 
-    for i = 1, 5 do
-        local bossUnit = "boss" .. i
-        if UnitExists(bossUnit) and UnitIsUnit("target", bossUnit) then
-            return true
-        end
-    end
-
     local classification = UnitClassification("target")
-    if classification == "worldboss" then
+    local targetLevel = UnitLevel("target") or 0
+    if classification == "worldboss" or classification == "rareelite" or targetLevel == -1 then
         return true
     end
-    if instType == "party" and (classification == "rareelite" or (classification == "elite" and (UnitLevel("target") or 0) == -1)) then
+    if instType == "party" and classification == "elite" and targetLevel >= 61 then
         return true
     end
     return false
@@ -564,7 +552,7 @@ local function EvaluateEquipHint()
         }
     end
 
-    if QuiverMasterDB.bossAmmoAlert and IsBossTarget() and highest.id ~= lowest.id and currentLevel < highest.itemLevel then
+    if QuiverMasterDB.bossAmmoAlert and (UnitLevel("player") or 1) >= 52 and IsBossTarget() and highest.id ~= lowest.id and currentLevel < highest.itemLevel then
         local inCombat = InCombat()
         return {
             kind = inCombat and "boss_combat" or "boss",
@@ -895,7 +883,7 @@ UpdateTrackingAndHUD = function()
             if lastAlertKey ~= alertKey then
                 lastAlertKey = alertKey
                 if baseKind == "boss" and not InCombat() then
-                    PlaySound(SOUNDKIT.IG_QUEST_LIST_OPEN, "Master")
+                    PlayAlertSound(QuiverMasterDB.bossAmmoSound or "ready")
                 end
             end
         else
@@ -1360,6 +1348,79 @@ local function CreateOptionsPanel()
     subtitle:SetText("Configure ammo automation, vendor restocking, warnings, and HUD scale.")
 
     local controls = {}
+
+    local soundMenu = CreateFrame("Frame", "QuiverMasterSoundMenu", panel, "BackdropTemplate")
+    soundMenu:SetFrameStrata("FULLSCREEN_DIALOG")
+    soundMenu:SetSize(148, (#ALERT_SOUNDS * 22) + 12)
+    soundMenu:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true, tileSize = 16, edgeSize = 12,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    soundMenu:SetBackdropColor(0.06, 0.06, 0.08, 0.97)
+    soundMenu:SetBackdropBorderColor(0.65, 0.65, 0.70, 1.0)
+    soundMenu:EnableMouse(true)
+    soundMenu:Hide()
+
+    local activeSoundSelect
+    for idx, s in ipairs(ALERT_SOUNDS) do
+        local item = CreateFrame("Button", nil, soundMenu)
+        item:SetSize(136, 20)
+        item:SetPoint("TOPLEFT", 6, -6 - ((idx - 1) * 22))
+
+        local hl = item:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 0.82, 0, 0.22)
+
+        local check = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        check:SetPoint("LEFT", 4, 0)
+        check:SetText("|cff33ff66>|r")
+        item.check = check
+
+        local lbl = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        lbl:SetPoint("LEFT", 16, 0)
+        lbl:SetText(s.label)
+        item.lbl = lbl
+        item.soundKey = s.key
+
+        item:SetScript("OnClick", function()
+            if activeSoundSelect then
+                activeSoundSelect(s.key)
+            end
+            PlayAlertSound(s.key)
+            soundMenu:Hide()
+        end)
+        soundMenu.items = soundMenu.items or {}
+        soundMenu.items[idx] = item
+    end
+
+    panel:HookScript("OnHide", function() soundMenu:Hide() end)
+
+    local function OpenSoundMenu(anchorBtn, currentKey, onSelect)
+        if soundMenu:IsShown() and soundMenu.anchor == anchorBtn then
+            soundMenu:Hide()
+            return
+        end
+        soundMenu.anchor = anchorBtn
+        activeSoundSelect = onSelect
+        for _, item in ipairs(soundMenu.items) do
+            local isCur = (item.soundKey == currentKey)
+            item.check:SetShown(isCur)
+            item.lbl:SetTextColor(isCur and 1 or 0.9, isCur and 0.82 or 0.9, isCur and 0 or 0.9)
+        end
+        soundMenu:ClearAllPoints()
+        soundMenu:SetPoint("TOPLEFT", anchorBtn, "BOTTOMLEFT", 0, -2)
+        soundMenu:Show()
+    end
+
+    local function GetSoundLabel(key)
+        for _, s in ipairs(ALERT_SOUNDS) do
+            if s.key == key then return s.label end
+        end
+        return "None"
+    end
+
     local checkboxDefs = {
         { label = "Enable QuiverMaster", tooltip = "Master switch for all QuiverMaster features and HUD.", key = "enabled", col = 0, onChange = function()
             UpdateTrackingAndHUD()
@@ -1415,7 +1476,41 @@ local function CreateOptionsPanel()
         if col == 0 then
             bottomLeftCheckbox = cb
         end
+        if def.key == "bossAlertDungeon" then
+            panel.bossSoundAnchorY = colY[1] - 2
+            colY[1] = colY[1] - 28
+        end
     end
+
+    local bossSoundRow = CreateFrame("Frame", nil, panel)
+    bossSoundRow:SetSize(270, 22)
+    bossSoundRow:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", col2X + 22, panel.bossSoundAnchorY or -88)
+
+
+    local bossSoundLabel = bossSoundRow:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    bossSoundLabel:SetPoint("LEFT", 2, 0)
+    bossSoundLabel:SetText("Sound:")
+
+    local bossSoundBtn = CreateFrame("Button", nil, bossSoundRow, "UIPanelButtonTemplate")
+    bossSoundBtn:SetSize(124, 20)
+    bossSoundBtn:SetPoint("LEFT", bossSoundLabel, "RIGHT", 6, 0)
+
+    local bossTestBtn = CreateFrame("Button", nil, bossSoundRow, "UIPanelButtonTemplate")
+    bossTestBtn:SetSize(46, 20)
+    bossTestBtn:SetPoint("LEFT", bossSoundBtn, "RIGHT", 6, 0)
+    bossTestBtn:SetText("Test")
+
+    bossSoundBtn:SetScript("OnClick", function(self)
+        local cur = (QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready"
+        OpenSoundMenu(self, cur, function(pickedKey)
+            QuiverMasterDB.bossAmmoSound = pickedKey
+            if panel.UpdateBossSubControls then panel:UpdateBossSubControls() end
+        end)
+    end)
+
+    bossTestBtn:SetScript("OnClick", function()
+        PlayAlertSound((QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready")
+    end)
 
     function panel:UpdateBossSubControls()
         local active = QuiverMasterDB and QuiverMasterDB.bossAmmoAlert and true or false
@@ -1426,6 +1521,11 @@ local function CreateOptionsPanel()
                 sub:SetAlpha(active and 1.0 or 0.45)
             end
         end
+        local curSound = (QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready"
+        bossSoundBtn:SetText(GetSoundLabel(curSound))
+        bossSoundBtn:SetEnabled(active)
+        bossTestBtn:SetEnabled(active)
+        bossSoundRow:SetAlpha(active and 1.0 or 0.45)
     end
 
     local lastAnchor = bottomLeftCheckbox
@@ -1617,7 +1717,7 @@ local function CreateOptionsPanel()
         if v == 0 then return "0 (Off)" end
         if v >= maxSlots then return format("%d (Full - %d)", maxSlots, maxSlots * 200) end
         return format("%d stacks (%d)", v, v * 200)
-    end, function() UpdateRestockSummary() end, -28, "Matches your equipped ranged weapon (Arrows for Bows/Crossbows, Bullets for Guns) and buys the highest usable ammo up to this many quiver stacks.")
+    end, function() UpdateRestockSummary() end, -64, "Matches your equipped ranged weapon (Arrows for Bows/Crossbows, Bullets for Guns) and buys the highest usable ammo up to this many quiver stacks.")
 
     AddSlider("Overflow Vendor Restock (Bag Stacks)", "restockOverflowStacks", 0, 10, 1, function(v)
         return v == 0 and "0 (Quiver Only)" or format("+%d stacks (%d)", v, v * 200)
@@ -1637,71 +1737,6 @@ local function CreateOptionsPanel()
     end, nil, -8)
     AddSlider("HUD Scale", "hudScale", 0.5, 2.0, 0.05, function(v) return format("%.2fx", v) end, function() ApplyHUDSettings() end, -8)
     local tierAlertRefreshers = {}
-
-    local soundMenu = CreateFrame("Frame", "QuiverMasterSoundMenu", panel, "BackdropTemplate")
-    soundMenu:SetFrameStrata("FULLSCREEN_DIALOG")
-    soundMenu:SetSize(148, (#ALERT_SOUNDS * 22) + 12)
-    soundMenu:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    soundMenu:SetBackdropColor(0.06, 0.06, 0.08, 0.97)
-    soundMenu:SetBackdropBorderColor(0.65, 0.65, 0.70, 1.0)
-    soundMenu:EnableMouse(true)
-    soundMenu:Hide()
-
-    local activeSoundSelect
-    for idx, s in ipairs(ALERT_SOUNDS) do
-        local item = CreateFrame("Button", nil, soundMenu)
-        item:SetSize(136, 20)
-        item:SetPoint("TOPLEFT", 6, -6 - ((idx - 1) * 22))
-
-        local hl = item:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 0.82, 0, 0.22)
-
-        local check = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        check:SetPoint("LEFT", 4, 0)
-        check:SetText("|cff33ff66>|r")
-        item.check = check
-
-        local lbl = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        lbl:SetPoint("LEFT", 16, 0)
-        lbl:SetText(s.label)
-        item.lbl = lbl
-        item.soundKey = s.key
-
-        item:SetScript("OnClick", function()
-            if activeSoundSelect then
-                activeSoundSelect(s.key)
-            end
-            PlayAlertSound(s.key)
-            soundMenu:Hide()
-        end)
-        soundMenu.items = soundMenu.items or {}
-        soundMenu.items[idx] = item
-    end
-
-    panel:HookScript("OnHide", function() soundMenu:Hide() end)
-
-    local function OpenSoundMenu(anchorBtn, currentKey, onSelect)
-        if soundMenu:IsShown() and soundMenu.anchor == anchorBtn then
-            soundMenu:Hide()
-            return
-        end
-        soundMenu.anchor = anchorBtn
-        activeSoundSelect = onSelect
-        for _, item in ipairs(soundMenu.items) do
-            local isCur = (item.soundKey == currentKey)
-            item.check:SetShown(isCur)
-            item.lbl:SetTextColor(isCur and 1 or 0.9, isCur and 0.82 or 0.9, isCur and 0 or 0.9)
-        end
-        soundMenu:ClearAllPoints()
-        soundMenu:SetPoint("TOPLEFT", anchorBtn, "BOTTOMLEFT", 0, -2)
-        soundMenu:Show()
-    end
 
     local function AddTierAlertControls(prefix, thresholdKey, defaultSound, resetFlag)
         local subRow = CreateFrame("Frame", nil, panel)
@@ -1739,13 +1774,6 @@ local function CreateOptionsPanel()
         testBtn:SetSize(48, 20)
         testBtn:SetPoint("LEFT", soundBtn, "RIGHT", 6, 0)
         testBtn:SetText("Test")
-
-        local function GetSoundLabel(key)
-            for _, s in ipairs(ALERT_SOUNDS) do
-                if s.key == key then return s.label end
-            end
-            return "None"
-        end
 
         local function RefreshTierRow()
             local isOn = ((QuiverMasterDB[thresholdKey] or 0) > 0)
@@ -2176,6 +2204,10 @@ local function CreateOptionsPanel()
 end
 
 local function OpenOptionsPanel()
+    if InCombat() then
+        print("|cff33ff66QuiverMaster:|r Cannot open settings while in combat.")
+        return
+    end
     if Settings and Settings.OpenToCategory and optionsCategoryID then
         Settings.OpenToCategory(optionsCategoryID)
     elseif InterfaceOptionsFrame_OpenToCategory then
@@ -2255,8 +2287,6 @@ QM:RegisterEvent("BAG_UPDATE_DELAYED")
 QM:RegisterEvent("UNIT_INVENTORY_CHANGED")
 QM:RegisterEvent("PLAYER_REGEN_DISABLED")
 QM:RegisterEvent("PLAYER_REGEN_ENABLED")
-QM:RegisterEvent("ENCOUNTER_START")
-QM:RegisterEvent("ENCOUNTER_END")
 QM:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 QM:RegisterEvent("MERCHANT_SHOW")
 
@@ -2289,15 +2319,8 @@ QM:SetScript("OnEvent", function(_, event, arg1)
         combatRun = nil
         UpdateTrackingAndHUD()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        inBossEncounter = false
         FinishCombatTracking()
         QueueShuffle()
-    elseif event == "ENCOUNTER_START" then
-        inBossEncounter = true
-        UpdateTrackingAndHUD()
-    elseif event == "ENCOUNTER_END" then
-        inBossEncounter = false
-        UpdateTrackingAndHUD()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         UpdateTrackingAndHUD()
     elseif event == "MERCHANT_SHOW" then
@@ -2313,6 +2336,10 @@ SlashCmdList["QUIVERMASTER"] = function(msg)
     if msg == "" or msg == "options" or msg == "config" or msg == "settings" then
         OpenOptionsPanel()
     elseif msg == "themes" or msg == "theme" then
+        if InCombat() then
+            print("|cff33ff66QuiverMaster:|r Cannot open settings while in combat.")
+            return
+        end
         if Settings and Settings.OpenToCategory and themesCategoryID then
             Settings.OpenToCategory(themesCategoryID)
         elseif InterfaceOptionsFrame_OpenToCategory then
