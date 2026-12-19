@@ -314,10 +314,9 @@ local function IsInSupportedInstance()
     return false, instanceType
 end
 
+local inBossEncounter = false
+
 local function IsBossTarget()
-    if not (UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")) then
-        return false
-    end
     local inInst, instType = IsInSupportedInstance()
     if not inInst then return false end
 
@@ -328,16 +327,31 @@ local function IsBossTarget()
         return false
     end
 
+    if inBossEncounter then
+        return true
+    end
+
+    if not (UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")) then
+        return false
+    end
+
+    if UnitIsBossMob and UnitIsBossMob("target") then
+        return true
+    end
+
+    for i = 1, 5 do
+        local bossUnit = "boss" .. i
+        if UnitExists(bossUnit) and UnitIsUnit("target", bossUnit) then
+            return true
+        end
+    end
+
     local classification = UnitClassification("target")
     if classification == "worldboss" then
         return true
     end
-    if instType == "party" and classification == "elite" then
-        local targetLevel = UnitLevel("target") or 0
-        local playerLevel = UnitLevel("player") or 1
-        if targetLevel == -1 or targetLevel >= (playerLevel - 5) then
-            return true
-        end
+    if instType == "party" and (classification == "rareelite" or (classification == "elite" and (UnitLevel("target") or 0) == -1)) then
+        return true
     end
     return false
 end
@@ -876,16 +890,19 @@ UpdateTrackingAndHUD = function()
             end
             hudFrame.alertBar:Show()
 
-            local alertKey = hint.kind .. ":" .. tostring(hint.target.id)
+            local baseKind = (hint.kind == "boss_combat") and "boss" or hint.kind
+            local alertKey = baseKind .. ":" .. tostring(hint.target.id)
             if lastAlertKey ~= alertKey then
                 lastAlertKey = alertKey
-                if hint.kind == "boss" or hint.kind == "boss_combat" then
+                if baseKind == "boss" and not InCombat() then
                     PlaySound(SOUNDKIT.IG_QUEST_LIST_OPEN, "Master")
                 end
             end
         else
             hudFrame.alertBar:Hide()
-            lastAlertKey = nil
+            if not InCombat() then
+                lastAlertKey = nil
+            end
         end
     end
 end
@@ -2233,10 +2250,13 @@ end
 QM:RegisterEvent("ADDON_LOADED")
 QM:RegisterEvent("PLAYER_ENTERING_WORLD")
 QM:RegisterEvent("PLAYER_TARGET_CHANGED")
+QM:RegisterEvent("UNIT_FACTION")
 QM:RegisterEvent("BAG_UPDATE_DELAYED")
 QM:RegisterEvent("UNIT_INVENTORY_CHANGED")
 QM:RegisterEvent("PLAYER_REGEN_DISABLED")
 QM:RegisterEvent("PLAYER_REGEN_ENABLED")
+QM:RegisterEvent("ENCOUNTER_START")
+QM:RegisterEvent("ENCOUNTER_END")
 QM:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 QM:RegisterEvent("MERCHANT_SHOW")
 
@@ -2256,7 +2276,7 @@ QM:SetScript("OnEvent", function(_, event, arg1)
             ShuffleOverflowToQuiver()
             UpdateTrackingAndHUD()
         end)
-    elseif event == "PLAYER_TARGET_CHANGED" then
+    elseif event == "PLAYER_TARGET_CHANGED" or event == "UNIT_FACTION" then
         UpdateTrackingAndHUD()
     elseif event == "BAG_UPDATE_DELAYED" then
         QueueShuffle()
@@ -2269,8 +2289,15 @@ QM:SetScript("OnEvent", function(_, event, arg1)
         combatRun = nil
         UpdateTrackingAndHUD()
     elseif event == "PLAYER_REGEN_ENABLED" then
+        inBossEncounter = false
         FinishCombatTracking()
         QueueShuffle()
+    elseif event == "ENCOUNTER_START" then
+        inBossEncounter = true
+        UpdateTrackingAndHUD()
+    elseif event == "ENCOUNTER_END" then
+        inBossEncounter = false
+        UpdateTrackingAndHUD()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         UpdateTrackingAndHUD()
     elseif event == "MERCHANT_SHOW" then
