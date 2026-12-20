@@ -26,10 +26,22 @@ local defaults = {
     restockQuiverCap = nil,
     restockOverflowStacks = 0,
     restockGoldReserve = 0,
+    userPresets = {
+        { name = "Preset 1", q = 16, o = 4 },
+        { name = "Preset 2", q = 16, o = 12 },
+    },
+    barTrackBg     = { 0.09, 0.11, 0.14, 0.95 },
+    barTrackBorder = { 0.20, 0.78, 0.45, 1.00 },
+    barQuiverFill  = { 0.20, 0.85, 0.48, 1.00 },
+    barOverflowFill= { 0.36, 0.78, 1.00, 1.00 },
+    barTickColor   = { 1.00, 1.00, 1.00, 0.25 },
+    barBorderSize  = 1,
+    barShowTicks   = true,
+    barHeight      = 12,
     hud = true,
     locked = false,
     hudScale = 1.0,
-    hudTheme = "classic",
+    hudTheme = "hunterbis",
     customBg = { 0.05, 0.05, 0.05, 0.88 },
     customBorderOn = true,
     customBorder = { 0.55, 0.55, 0.55, 0.95 },
@@ -97,12 +109,35 @@ local UpdateTrackingAndHUD
 
 local HUD_THEMES = {
     {
+        key = "hunterbis",
+        name = "HunterBiS",
+        tag = "Flat",
+        desc = "Dark slate glass framed by emerald green borders and ice-blue accents.",
+        bg = { 0.06, 0.07, 0.09, 0.96 },
+        border = { 0.20, 0.78, 0.45, 1.00 },
+        header = { 0.20, 1.00, 0.40, 1.00 },
+        text = { 0.84, 0.88, 0.92, 1.00 },
+        accent = { 0.36, 0.78, 1.00, 1.00 },
+        track = { 0.09, 0.11, 0.14, 0.95 },
+        fill = { 0.20, 0.85, 0.48, 1.00 },
+        overflow = { 0.36, 0.78, 1.00, 1.00 },
+        ticks = { 1.00, 1.00, 1.00, 0.25 },
+        inner = nil,
+    },
+    {
         key = "classic",
         name = "Classic",
         tag = "Default",
         desc = "Crisp dark background with a clean 1px silver hairline border.",
         bg = { 0.05, 0.05, 0.05, 0.88 },
         border = { 0.55, 0.55, 0.55, 0.95 },
+        header = { 1.00, 0.82, 0.00, 1.00 },
+        text = { 0.92, 0.92, 0.92, 1.00 },
+        accent = { 0.20, 1.00, 0.40, 1.00 },
+        track = { 0.14, 0.14, 0.15, 1.00 },
+        fill = { 0.20, 1.00, 0.40, 1.00 },
+        overflow = { 1.00, 0.80, 0.00, 1.00 },
+        ticks = { 1.00, 1.00, 1.00, 0.25 },
         inner = nil,
     },
     {
@@ -142,12 +177,35 @@ local HUD_THEMES = {
         inner = nil,
     },
     {
+        key = "arcane",
+        name = "Arcane Sentinel",
+        tag = "Stylish",
+        desc = "Midnight-indigo glass with arcane violet borders and moonwell cyan fill.",
+        bg = { 0.06, 0.05, 0.11, 0.95 },
+        border = { 0.62, 0.42, 0.98, 0.95 },
+        header = { 0.78, 0.64, 1.00, 1.00 },
+        text = { 0.88, 0.86, 0.96, 1.00 },
+        accent = { 0.40, 0.92, 0.96, 1.00 },
+        track = { 0.12, 0.10, 0.20, 1.00 },
+        fill = { 0.62, 0.42, 0.98, 1.00 },
+        overflow = { 0.40, 0.92, 0.96, 1.00 },
+        ticks = { 0.85, 0.78, 1.00, 0.26 },
+        inner = nil,
+    },
+    {
         key = "borderless",
         name = "Borderless",
         tag = "Minimal",
         desc = "Translucent shadow pill with zero outer border for pure floating text.",
         bg = { 0.00, 0.00, 0.00, 0.48 },
         border = { 0.00, 0.00, 0.00, 0.00 },
+        header = { 1.00, 1.00, 1.00, 1.00 },
+        text = { 0.90, 0.90, 0.90, 1.00 },
+        accent = { 0.36, 0.78, 1.00, 1.00 },
+        track = { 0.12, 0.12, 0.12, 0.85 },
+        fill = { 0.36, 0.78, 1.00, 1.00 },
+        overflow = { 0.96, 0.68, 0.24, 1.00 },
+        ticks = { 1.00, 1.00, 1.00, 0.22 },
         inner = nil,
     },
 }
@@ -927,7 +985,7 @@ UpdateTrackingAndHUD = function()
 end
 
 local function RestockAmmoFromVendor()
-    if not (QuiverMasterDB and QuiverMasterDB.enabled and QuiverMasterDB.autoRestock) then return end
+    if not (QuiverMasterDB and QuiverMasterDB.enabled and (QuiverMasterDB.restockQuiverCap or 0) > 0) then return end
     local kind = GetWeaponAmmoKind()
     if not kind then return end
 
@@ -936,10 +994,11 @@ local function RestockAmmoFromVendor()
 
     local quiverCapSetting = QuiverMasterDB.restockQuiverCap
     if quiverCapSetting == nil then quiverCapSetting = totalSlots end
-    local overflowSetting = QuiverMasterDB.restockOverflowStacks or 0
-
     local quiverTargetStacks = math.min(quiverCapSetting, totalSlots)
     if quiverTargetStacks <= 0 then return end
+
+    -- Remembered overflow only activates when Quiver target is at full quiver capacity
+    local overflowSetting = (quiverTargetStacks >= totalSlots) and (QuiverMasterDB.restockOverflowStacks or 0) or 0
 
     local playerLevel = UnitLevel("player") or 1
     local bestMerchant
@@ -1101,6 +1160,401 @@ local function RestockAmmoFromVendor()
     end
 
     BuyNextBatch()
+end
+
+local function FormatQMCoin(copper)
+    copper = math.floor(copper or 0)
+    if copper <= 0 then return "|cffffffff0c|r" end
+    if GetCoinTextureString then
+        return GetCoinTextureString(copper)
+    elseif C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString then
+        return C_CurrencyInfo.GetCoinTextureString(copper)
+    end
+    local g = math.floor(copper / 10000)
+    local s = math.floor((copper % 10000) / 100)
+    local c = copper % 100
+    local out = ""
+    if g > 0 then out = out .. format("|cffffd100%dg|r ", g) end
+    if s > 0 or g > 0 then out = out .. format("|cffc7c7cf%ds|r ", s) end
+    if c > 0 then out = out .. format("|cffeda55f%dc|r", c) end
+    return out
+end
+
+local function GetMerchantCompatibleAmmo()
+    local kind = GetWeaponAmmoKind()
+    if not kind or not MerchantFrame or not MerchantFrame:IsShown() then return nil end
+
+    local playerLevel = UnitLevel("player") or 1
+    local equippedID = GetInventoryItemID("player", AMMO_SLOT)
+    local equippedLevel = 0
+    if equippedID then
+        local _, _, _, _, _, cID, sID = C_Item.GetItemInfoInstant(equippedID)
+        if cID == PROJECTILE and sID == kind then
+            local _, _, _, lvl = C_Item.GetItemInfo(equippedID)
+            equippedLevel = lvl or 0
+        end
+    end
+
+    local bestUpgrade, matchingEquipped, bestOverall
+    for i = 1, GetMerchantNumItems() do
+        local itemID = GetMerchantItemID(i)
+        if itemID then
+            local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(itemID)
+            if classID == PROJECTILE and subClassID == kind then
+                local price, stackSize, numAvailable, isUsable = 0, 200, -1, true
+                if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+                    local info = C_MerchantFrame.GetItemInfo(i)
+                    if info then
+                        price = info.price or 0
+                        stackSize = info.stackSize or 200
+                        numAvailable = info.numAvailable
+                        isUsable = info.isUsable
+                    end
+                elseif GetMerchantItemInfo then
+                    local _, _, p, s, n, u = GetMerchantItemInfo(i)
+                    price = p or 0
+                    stackSize = s or 200
+                    numAvailable = n
+                    isUsable = u
+                end
+
+                local itemName, itemLink, _, itemLevel, minLevel, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+                itemLevel = itemLevel or minLevel or 0
+                if (isUsable ~= false) and (minLevel or 0) <= playerLevel and (numAvailable == nil or numAvailable == -1 or numAvailable > 0) then
+                    local entry = {
+                        index = i,
+                        id = itemID,
+                        name = itemName or "Ammo",
+                        link = itemLink or itemName or GetMerchantItemLink(i) or "Ammo",
+                        icon = icon or 132382,
+                        price = price,
+                        stackSize = stackSize or 200,
+                        itemLevel = itemLevel,
+                        minLevel = minLevel or 0,
+                        isUpgrade = (equippedLevel > 0 and itemLevel > equippedLevel),
+                    }
+                    if equippedID and itemID == equippedID then
+                        matchingEquipped = entry
+                    end
+                    if entry.isUpgrade and (not bestUpgrade or itemLevel > bestUpgrade.itemLevel) then
+                        bestUpgrade = entry
+                    end
+                    if not bestOverall or itemLevel > bestOverall.itemLevel then
+                        bestOverall = entry
+                    end
+                end
+            end
+        end
+    end
+
+    return bestUpgrade or matchingEquipped or bestOverall, bestUpgrade, matchingEquipped
+end
+
+local manualVendorCard
+local RefreshManualVendorCard
+
+local function BuildManualVendorCard()
+    if manualVendorCard then return end
+    local f = CreateFrame("Frame", "QuiverMasterManualVendorCard", UIParent, "BackdropTemplate")
+    f:SetWidth(352)
+    f:SetHeight(178)
+    f:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+    })
+    f:SetFrameStrata("DIALOG")
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:Hide()
+
+    f.header = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.header:SetPoint("TOPLEFT", 10, -9)
+    f.header:SetText("|cff33ff66QUIVERMASTER — MANUAL RESTOCK|r")
+
+    local closeBtn = CreateFrame("Button", nil, f, "BackdropTemplate")
+    closeBtn:SetSize(18, 18)
+    closeBtn:SetPoint("TOPRIGHT", -6, -6)
+    closeBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    closeBtn:SetBackdropColor(0.14, 0.08, 0.08, 0.95)
+    closeBtn:SetBackdropBorderColor(0.85, 0.25, 0.25, 0.9)
+    local closeFs = closeBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    closeFs:SetPoint("CENTER")
+    closeFs:SetText("x")
+    closeBtn:SetScript("OnClick", function()
+        f:Hide()
+        local hbisVendor = _G["HunterBiSVendorCard"]
+        if hbisVendor and hbisVendor:IsShown() then
+            hbisVendor:ClearAllPoints()
+            hbisVendor:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 6, -2)
+            hbisVendor:SetPoint("BOTTOMLEFT", MerchantFrame, "BOTTOMRIGHT", 6, 0)
+        end
+    end)
+
+    f.upgradeBanner = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    f.upgradeBanner:SetHeight(26)
+    f.upgradeBanner:SetPoint("TOPLEFT", 10, -28)
+    f.upgradeBanner:SetPoint("TOPRIGHT", -10, -28)
+    f.upgradeBanner:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    f.upgradeBanner:SetBackdropColor(0.14, 0.11, 0.04, 0.95)
+    f.upgradeBanner:SetBackdropBorderColor(1.0, 0.78, 0.15, 0.95)
+    f.upgradeBanner:Hide()
+
+    f.upgradeText = f.upgradeBanner:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.upgradeText:SetPoint("LEFT", 8, 0)
+
+    f.useUpgradeBtn = CreateFrame("Button", nil, f.upgradeBanner, "BackdropTemplate")
+    f.useUpgradeBtn:SetSize(86, 18)
+    f.useUpgradeBtn:SetPoint("RIGHT", -4, 0)
+    f.useUpgradeBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    f.useUpgradeBtn:SetBackdropColor(0.08, 0.18, 0.11, 0.95)
+    f.useUpgradeBtn:SetBackdropBorderColor(0.20, 0.85, 0.48, 1.0)
+    local upgBtnFs = f.useUpgradeBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    upgBtnFs:SetPoint("CENTER")
+    upgBtnFs:SetText("|cff33ff66Use Upgrade|r")
+    f.useUpgradeBtn.fs = upgBtnFs
+
+    f.ammoRow = CreateFrame("Frame", nil, f)
+    f.ammoRow:SetHeight(28)
+    f.ammoRow:SetPoint("TOPLEFT", 10, -30)
+    f.ammoRow:SetPoint("TOPRIGHT", -10, -30)
+
+    f.ammoIcon = f.ammoRow:CreateTexture(nil, "ARTWORK")
+    f.ammoIcon:SetSize(24, 24)
+    f.ammoIcon:SetPoint("LEFT", 0, 0)
+    f.ammoIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    f.ammoTitle = f.ammoRow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.ammoTitle:SetPoint("LEFT", f.ammoIcon, "RIGHT", 8, 5)
+
+    f.ammoStock = f.ammoRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.ammoStock:SetPoint("LEFT", f.ammoIcon, "RIGHT", 8, -6)
+
+    f.topOffCb = CreateFrame("CheckButton", nil, f, "InterfaceOptionsCheckButtonTemplate")
+    f.topOffCb:SetScale(0.88)
+    f.topOffCb:SetPoint("TOPLEFT", f.ammoRow, "BOTTOMLEFT", -2, -4)
+    f.topOffCb:SetChecked(true)
+    f.topOffCb:SetScript("OnClick", function()
+        if RefreshManualVendorCard then RefreshManualVendorCard() end
+    end)
+
+    f.stackLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.stackLabel:SetPoint("TOPLEFT", f.ammoRow, "BOTTOMLEFT", 0, -30)
+    f.stackLabel:SetText("Full Stacks (x200):")
+
+    f.stackVal = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.stackVal:SetPoint("TOPRIGHT", f.ammoRow, "BOTTOMRIGHT", 0, -30)
+
+    f.stackSlider = CreateFrame("Slider", nil, f)
+    f.stackSlider:SetPoint("TOPLEFT", f.stackLabel, "BOTTOMLEFT", 2, -6)
+    f.stackSlider:SetPoint("TOPRIGHT", f.stackVal, "BOTTOMRIGHT", -2, -6)
+    f.stackSlider:SetHeight(14)
+    f.stackSlider:SetOrientation("HORIZONTAL")
+    f.stackSlider:SetMinMaxValues(0, 20)
+    f.stackSlider:SetValueStep(1)
+    f.stackSlider:SetObeyStepOnDrag(true)
+    f.stackSlider:SetValue(2)
+
+    local sTrack = f.stackSlider:CreateTexture(nil, "BACKGROUND")
+    sTrack:SetAllPoints()
+    sTrack:SetHeight(5)
+    sTrack:SetColorTexture(0.09, 0.11, 0.14, 0.95)
+
+    local sThumb = f.stackSlider:CreateTexture(nil, "OVERLAY")
+    sThumb:SetSize(10, 14)
+    sThumb:SetColorTexture(0.36, 0.78, 1.00, 1.0)
+    f.stackSlider:SetThumbTexture(sThumb)
+
+    local sFill = f.stackSlider:CreateTexture(nil, "ARTWORK")
+    sFill:SetPoint("LEFT", sTrack, "LEFT", 0, 0)
+    sFill:SetPoint("RIGHT", sThumb, "CENTER", 0, 0)
+    sFill:SetHeight(5)
+    sFill:SetColorTexture(0.20, 0.85, 0.48, 1.0)
+
+    f.stackSlider:SetScript("OnValueChanged", function(_, val)
+        f.selectedStacks = math.floor(val + 0.5)
+        if RefreshManualVendorCard then RefreshManualVendorCard(true) end
+    end)
+
+    f.costText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.costText:SetPoint("BOTTOMLEFT", 10, 11)
+
+    f.buyBtn = CreateFrame("Button", nil, f, "BackdropTemplate")
+    f.buyBtn:SetSize(134, 24)
+    f.buyBtn:SetPoint("BOTTOMRIGHT", -10, 8)
+    f.buyBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    f.buyBtn:SetBackdropColor(0.08, 0.18, 0.11, 0.98)
+    f.buyBtn:SetBackdropBorderColor(0.20, 0.85, 0.48, 1.0)
+    f.buyBtn.fs = f.buyBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.buyBtn.fs:SetPoint("CENTER")
+
+    f.buyBtn:SetScript("OnClick", function()
+        if not MerchantFrame or not MerchantFrame:IsShown() then return end
+        local target = f.activeAmmo
+        local toBuy = f.pendingRounds or 0
+        if not target or toBuy <= 0 then return end
+
+        local batchSize = target.stackSize or 200
+        local remaining = toBuy
+        local bought = 0
+        local function StepBuy()
+            if remaining <= 0 or not MerchantFrame or not MerchantFrame:IsShown() then
+                if bought > 0 then
+                    print(format("|cff33ff66QuiverMaster:|r Purchased %dx %s.", bought, target.link))
+                end
+                C_Timer.After(0.2, function()
+                    if RefreshManualVendorCard then RefreshManualVendorCard() end
+                end)
+                return
+            end
+            local b = math.min(remaining, batchSize)
+            BuyMerchantItem(target.index, b)
+            remaining = remaining - b
+            bought = bought + b
+            if remaining > 0 then
+                C_Timer.After(0.15, StepBuy)
+            else
+                print(format("|cff33ff66QuiverMaster:|r Purchased %dx %s.", bought, target.link))
+                C_Timer.After(0.2, function()
+                    if RefreshManualVendorCard then RefreshManualVendorCard() end
+                end)
+            end
+        end
+        StepBuy()
+    end)
+
+    manualVendorCard = f
+end
+
+RefreshManualVendorCard = function(fromSlider)
+    if not QuiverMasterDB or not QuiverMasterDB.enabled or (QuiverMasterDB.restockQuiverCap or 0) > 0 then
+        if manualVendorCard then manualVendorCard:Hide() end
+        return
+    end
+    if not MerchantFrame or not MerchantFrame:IsShown() then
+        if manualVendorCard then manualVendorCard:Hide() end
+        return
+    end
+
+    local defaultAmmo, upgradeAmmo, currentAmmo = GetMerchantCompatibleAmmo()
+    if not defaultAmmo then
+        if manualVendorCard then manualVendorCard:Hide() end
+        return
+    end
+
+    BuildManualVendorCard()
+    local theme = GetThemeConfig(QuiverMasterDB.hudTheme or "hunterbis")
+    manualVendorCard:SetBackdropColor(unpack(theme.bg))
+    manualVendorCard:SetBackdropBorderColor(theme.border[1], theme.border[2], theme.border[3], math.max(0.45, theme.border[4] or 1))
+
+    manualVendorCard:ClearAllPoints()
+    manualVendorCard:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 6, -2)
+
+    local hbisVendor = _G["HunterBiSVendorCard"]
+    if hbisVendor and hbisVendor:IsShown() then
+        hbisVendor:ClearAllPoints()
+        hbisVendor:SetPoint("TOPLEFT", manualVendorCard, "BOTTOMLEFT", 0, -6)
+        hbisVendor:SetPoint("BOTTOMLEFT", MerchantFrame, "BOTTOMRIGHT", 6, 0)
+    end
+
+    if not fromSlider and upgradeAmmo and manualVendorCard.preferUpgrade == nil then
+        manualVendorCard.preferUpgrade = true
+    end
+
+    local chosen = (upgradeAmmo and manualVendorCard.preferUpgrade and upgradeAmmo) or currentAmmo or defaultAmmo
+    manualVendorCard.activeAmmo = chosen
+
+    if upgradeAmmo then
+        manualVendorCard.upgradeBanner:Show()
+        manualVendorCard.upgradeText:SetText(format("|cffffd100Upgrade:|r %s (Lvl %d)", upgradeAmmo.link, upgradeAmmo.minLevel))
+        manualVendorCard.useUpgradeBtn.fs:SetText(manualVendorCard.preferUpgrade and "|cff33ff66Selected|r" or "|cffffd100Switch|r")
+        manualVendorCard.useUpgradeBtn:SetScript("OnClick", function()
+            manualVendorCard.preferUpgrade = not manualVendorCard.preferUpgrade
+            RefreshManualVendorCard()
+        end)
+        manualVendorCard.ammoRow:ClearAllPoints()
+        manualVendorCard.ammoRow:SetPoint("TOPLEFT", 10, -60)
+        manualVendorCard.ammoRow:SetPoint("TOPRIGHT", -10, -60)
+        manualVendorCard:SetHeight(184)
+    else
+        manualVendorCard.upgradeBanner:Hide()
+        manualVendorCard.ammoRow:ClearAllPoints()
+        manualVendorCard.ammoRow:SetPoint("TOPLEFT", 10, -30)
+        manualVendorCard.ammoRow:SetPoint("TOPRIGHT", -10, -30)
+        manualVendorCard:SetHeight(154)
+    end
+
+    local kind = GetWeaponAmmoKind()
+    local stackCap = chosen.stackSize or 200
+    local ownedChosen, partialTopOff = 0, 0
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and info.itemID == chosen.id then
+                local c = info.stackCount or 0
+                ownedChosen = ownedChosen + c
+                if partialTopOff == 0 and c > 0 and c < stackCap then
+                    partialTopOff = stackCap - c
+                end
+            end
+        end
+    end
+
+    local freeQ, freeB = GetFreeSlotBreakdown(kind)
+    local totalFreeSlots = freeQ + freeB
+    local maxStacks = math.max(0, math.min(20, totalFreeSlots))
+    manualVendorCard.stackSlider:SetMinMaxValues(0, maxStacks)
+    local curStacks = math.min(maxStacks, manualVendorCard.selectedStacks or 2)
+    manualVendorCard.selectedStacks = curStacks
+    if not fromSlider then
+        manualVendorCard.stackSlider:SetValue(curStacks)
+    end
+
+    manualVendorCard.ammoIcon:SetTexture(chosen.icon)
+    manualVendorCard.ammoTitle:SetText(chosen.link)
+    manualVendorCard.ammoStock:SetText(format("|cff8b929eOwned:|r |cffffffff%d|r  |cff6c727d/|r  |cff8b929eFree Slots:|r |cff33ff66%d|r", ownedChosen, totalFreeSlots))
+
+    if partialTopOff > 0 then
+        manualVendorCard.topOffCb.Text:SetText(format("Top off partial stack (+%d rounds)", partialTopOff))
+        manualVendorCard.topOffCb:Enable()
+        manualVendorCard.topOffCb:SetAlpha(1.0)
+    else
+        manualVendorCard.topOffCb.Text:SetText("Top off partial stack (All stacks full)")
+        manualVendorCard.topOffCb:SetChecked(false)
+        manualVendorCard.topOffCb:Disable()
+        manualVendorCard.topOffCb:SetAlpha(0.45)
+    end
+
+    local topOffRounds = (partialTopOff > 0 and manualVendorCard.topOffCb:GetChecked()) and partialTopOff or 0
+    local stackRounds = curStacks * stackCap
+    local totalBuyRounds = topOffRounds + stackRounds
+    manualVendorCard.pendingRounds = totalBuyRounds
+
+    manualVendorCard.stackVal:SetText(format("%d stack%s (+%d)", curStacks, curStacks == 1 and "" or "s", stackRounds))
+
+    local unitPrice = (chosen.price or 0) / math.max(1, stackCap)
+    local totalCopper = math.floor((totalBuyRounds * unitPrice) + 0.5)
+    manualVendorCard.costText:SetText(format("Cost: %s", FormatQMCoin(totalCopper)))
+
+    local canAfford = ((GetMoney() or 0) >= totalCopper)
+    if totalBuyRounds <= 0 then
+        manualVendorCard.buyBtn:Disable()
+        manualVendorCard.buyBtn:SetAlpha(0.45)
+        manualVendorCard.buyBtn.fs:SetText("Select Amount")
+    elseif not canAfford then
+        manualVendorCard.buyBtn:Disable()
+        manualVendorCard.buyBtn:SetAlpha(0.45)
+        manualVendorCard.buyBtn.fs:SetText("|cffff4444Not Enough Gold|r")
+    else
+        manualVendorCard.buyBtn:Enable()
+        manualVendorCard.buyBtn:SetAlpha(1.0)
+        manualVendorCard.buyBtn.fs:SetText(format("|cff33ff66Buy %d Rounds|r", totalBuyRounds))
+    end
+
+    manualVendorCard:Show()
 end
 
 local function ShuffleOverflowToQuiver()
@@ -1372,68 +1826,177 @@ local function CreateOptionsPanel()
     panel.name = "QuiverMaster"
     optionsPanel = panel
 
-    local headerIcon = panel:CreateTexture(nil, "ARTWORK")
-    headerIcon:SetSize(28, 28)
-    headerIcon:SetPoint("TOPLEFT", 16, -14)
-    headerIcon:SetTexture("Interface\\AddOns\\QuiverMaster\\icon")
-    headerIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local tPanel = CreateFrame("Frame", "QuiverMasterThemesPanel")
+    tPanel.name = "Themes"
+    tPanel.parent = "QuiverMaster"
+    themesPanel = tPanel
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("LEFT", headerIcon, "RIGHT", 10, 0)
-    title:SetText("QuiverMaster")
+    local themedWidgets = {}
+    local swatchUpdaters = {}
+    local syncCallbacks = {}
 
-    local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    subtitle:SetPoint("TOPLEFT", headerIcon, "BOTTOMLEFT", 0, -6)
-    subtitle:SetText("Configure ammo automation, vendor restocking, warnings, and HUD scale.")
+    local function GetActiveBarPalette()
+        local key = (QuiverMasterDB and QuiverMasterDB.hudTheme) or "hunterbis"
+        local base = GetThemeConfig(key)
+        return {
+            bg           = base.bg,
+            border       = base.border,
+            header       = base.header or { 0.20, 1.00, 0.40, 1.00 },
+            text         = base.text or { 0.84, 0.88, 0.92, 1.00 },
+            accent       = base.accent or { 0.36, 0.78, 1.00, 1.00 },
+            trackBg      = (QuiverMasterDB and QuiverMasterDB.barTrackBg) or base.track or { 0.09, 0.11, 0.14, 0.95 },
+            trackBorder  = (QuiverMasterDB and QuiverMasterDB.barTrackBorder) or base.border,
+            quiverFill   = (QuiverMasterDB and QuiverMasterDB.barQuiverFill) or base.fill or { 0.20, 0.85, 0.48, 1.00 },
+            overflowFill = (QuiverMasterDB and QuiverMasterDB.barOverflowFill) or base.overflow or { 0.36, 0.78, 1.00, 1.00 },
+            tickColor    = (QuiverMasterDB and QuiverMasterDB.barTickColor) or base.ticks or { 1.00, 1.00, 1.00, 0.25 },
+            borderSize   = (QuiverMasterDB and QuiverMasterDB.barBorderSize) or 1,
+            showTicks    = (QuiverMasterDB and QuiverMasterDB.barShowTicks ~= false),
+            barHeight    = (QuiverMasterDB and QuiverMasterDB.barHeight) or 12,
+        }
+    end
 
-    local controls = {}
+    local function NotifySync()
+        for _, fn in ipairs(syncCallbacks) do fn() end
+    end
+
+    local function RefreshOptionsTheme()
+        local pal = GetActiveBarPalette()
+        local h = pal.barHeight or 12
+
+        for _, p in ipairs({ panel, tPanel }) do
+            if p.cardBg then p.cardBg:SetColorTexture(unpack(pal.bg)) end
+            if p.cardBorder then
+                local bA = (pal.border[4] or 0) > 0 and pal.border[4] or 0.35
+                p.cardBorder:SetBackdropBorderColor(pal.border[1], pal.border[2], pal.border[3], bA)
+            end
+            if p.titleFs then p.titleFs:SetTextColor(unpack(pal.header)) end
+        end
+
+        if panel.themeBadge then
+            local tCfg = GetThemeConfig((QuiverMasterDB and QuiverMasterDB.hudTheme) or "hunterbis")
+            panel.themeBadge:SetText("Theme: " .. (tCfg.name or "Custom"))
+            panel.themeBadge:SetTextColor(unpack(pal.accent))
+        end
+
+        for _, item in ipairs(themedWidgets) do
+            if item.kind == "header" then
+                item.fs:SetTextColor(unpack(pal.header))
+            elseif item.kind == "divider" then
+                item.tex:SetColorTexture(pal.border[1], pal.border[2], pal.border[3], 0.45)
+            elseif item.kind == "label" then
+                item.fs:SetTextColor(unpack(pal.text))
+            elseif item.kind == "accentLabel" then
+                item.fs:SetTextColor(unpack(pal.accent))
+            elseif item.kind == "flatBtn" then
+                item.bg:SetColorTexture(unpack(pal.trackBg))
+                if item.border then item.border:SetBackdropBorderColor(unpack(pal.border)) end
+                item.fs:SetTextColor(unpack(pal.text))
+            elseif item.kind == "userPresetBtn" then
+                item.bg:SetColorTexture(unpack(pal.trackBg))
+                item.border:SetBackdropBorderColor(unpack(pal.accent))
+                item.fs:SetTextColor(unpack(pal.accent))
+            elseif item.kind == "miniSlider" then
+                item.track:SetColorTexture(unpack(pal.trackBg))
+                item.fill:SetColorTexture(unpack(pal.quiverFill))
+                item.thumb:SetColorTexture(unpack(pal.overflowFill))
+            elseif item.kind == "dualSlider" then
+                item.topTitle:SetTextColor(unpack(pal.header))
+                item.liveReadout:SetTextColor(unpack(pal.accent))
+                item.subText:SetTextColor(pal.text[1] * 0.85, pal.text[2] * 0.85, pal.text[3] * 0.85, 1)
+                item.track:SetHeight(h)
+                item.quiverFill:SetHeight(h)
+                item.overflowFill:SetHeight(h)
+                item.track:SetColorTexture(unpack(pal.trackBg))
+                item.quiverFill:SetColorTexture(unpack(pal.quiverFill))
+                item.overflowFill:SetColorTexture(unpack(pal.overflowFill))
+                item.topIcon:SetVertexColor(unpack(pal.quiverFill))
+                item.botIcon:SetVertexColor(unpack(pal.overflowFill))
+
+                if pal.borderSize > 0 then
+                    item.trackBorder:Show()
+                    item.trackBorder:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = pal.borderSize })
+                    item.trackBorder:SetBackdropBorderColor(unpack(pal.trackBorder))
+                else
+                    item.trackBorder:Hide()
+                end
+
+                for i, tick in ipairs(item.ticks) do
+                    if pal.showTicks then
+                        tick:Show()
+                        tick:SetHeight(i == item.maxQuiver and (h + 6) or math.max(4, h - 3))
+                        if i == item.maxQuiver then
+                            tick:SetColorTexture(pal.tickColor[1], pal.tickColor[2], pal.tickColor[3], math.min(1, (pal.tickColor[4] or 0.25) + 0.45))
+                        else
+                            tick:SetColorTexture(unpack(pal.tickColor))
+                        end
+                    else
+                        tick:Hide()
+                    end
+                end
+            end
+        end
+
+        for _, fn in ipairs(swatchUpdaters) do fn() end
+    end
+
+    local function MakeFlatButton(parent, width, height, text, onClick)
+        local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+        btn:SetSize(width, height)
+        local bg = btn:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+
+        local border = CreateFrame("Frame", nil, btn, "BackdropTemplate")
+        border:SetAllPoints()
+        border:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+
+        local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetPoint("CENTER")
+        fs:SetText(text)
+
+        btn:SetScript("OnClick", onClick)
+        table.insert(themedWidgets, { kind = "flatBtn", bg = bg, border = border, fs = fs })
+        return btn, fs
+    end
 
     local soundMenu = CreateFrame("Frame", "QuiverMasterSoundMenu", panel, "BackdropTemplate")
     soundMenu:SetFrameStrata("FULLSCREEN_DIALOG")
     soundMenu:SetSize(148, (#ALERT_SOUNDS * 22) + 12)
     soundMenu:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true, tileSize = 16, edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
     })
-    soundMenu:SetBackdropColor(0.06, 0.06, 0.08, 0.97)
-    soundMenu:SetBackdropBorderColor(0.65, 0.65, 0.70, 1.0)
+    soundMenu:SetBackdropColor(0.06, 0.07, 0.09, 0.98)
+    soundMenu:SetBackdropBorderColor(0.20, 0.78, 0.45, 1.0)
     soundMenu:EnableMouse(true)
     soundMenu:Hide()
 
     local activeSoundSelect
+    soundMenu.items = {}
     for idx, s in ipairs(ALERT_SOUNDS) do
         local item = CreateFrame("Button", nil, soundMenu)
         item:SetSize(136, 20)
         item:SetPoint("TOPLEFT", 6, -6 - ((idx - 1) * 22))
-
         local hl = item:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
-        hl:SetColorTexture(1, 0.82, 0, 0.22)
-
+        hl:SetColorTexture(0.20, 0.78, 0.45, 0.22)
         local check = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         check:SetPoint("LEFT", 4, 0)
         check:SetText("|cff33ff66>|r")
         item.check = check
-
         local lbl = item:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         lbl:SetPoint("LEFT", 16, 0)
         lbl:SetText(s.label)
         item.lbl = lbl
         item.soundKey = s.key
-
         item:SetScript("OnClick", function()
-            if activeSoundSelect then
-                activeSoundSelect(s.key)
-            end
+            if activeSoundSelect then activeSoundSelect(s.key) end
             PlayAlertSound(s.key)
             soundMenu:Hide()
         end)
-        soundMenu.items = soundMenu.items or {}
         soundMenu.items[idx] = item
     end
-
     panel:HookScript("OnHide", function() soundMenu:Hide() end)
 
     local function OpenSoundMenu(anchorBtn, currentKey, onSelect)
@@ -1446,10 +2009,10 @@ local function CreateOptionsPanel()
         for _, item in ipairs(soundMenu.items) do
             local isCur = (item.soundKey == currentKey)
             item.check:SetShown(isCur)
-            item.lbl:SetTextColor(isCur and 1 or 0.9, isCur and 0.82 or 0.9, isCur and 0 or 0.9)
+            item.lbl:SetTextColor(isCur and 0.2 or 0.9, isCur and 1.0 or 0.9, isCur and 0.4 or 0.9)
         end
         soundMenu:ClearAllPoints()
-        soundMenu:SetPoint("TOPLEFT", anchorBtn, "BOTTOMLEFT", 0, -2)
+        soundMenu:SetPoint("BOTTOMLEFT", anchorBtn, "TOPLEFT", 0, 2)
         soundMenu:Show()
     end
 
@@ -1460,498 +2023,734 @@ local function CreateOptionsPanel()
         return "None"
     end
 
-    local checkboxDefs = {
-        { label = "Enable QuiverMaster", tooltip = "Master switch for all QuiverMaster features and HUD.", key = "enabled", col = 0, onChange = function()
-            UpdateTrackingAndHUD()
-        end },
-        { label = "Show Ammo HUD", tooltip = "Displays remaining ammo count and estimated combat time left.", key = "hud", col = 0, onChange = function()
-            UpdateTrackingAndHUD()
-        end },
-        { label = "Lock HUD Position", tooltip = "Prevents accidentally dragging the ammo HUD frame.", key = "locked", col = 0 },
-        { label = "Better Ammo HUD Alert", tooltip = "Shows a one-click banner above the HUD whenever higher item-level ammo is in your bags. Uncheck when carrying separate trash/boss ammo.", key = "autoEquip", col = 0, onChange = function()
-            UpdateTrackingAndHUD()
-        end },
-        { label = "Boss Lesser-Ammo HUD Alert", tooltip = "Master switch for the upward boss ammo warning banner.", key = "bossAmmoAlert", col = 1, onChange = function()
-            UpdateTrackingAndHUD()
-            if panel.UpdateBossSubControls then panel:UpdateBossSubControls() end
-        end },
-        { label = "Alert on Raid Bosses", tooltip = "Triggers the Boss Lesser-Ammo HUD Alert on Raid bosses.", key = "bossAlertRaid", col = 1, indent = 20, compact = true, onChange = function()
-            UpdateTrackingAndHUD()
-        end },
-        { label = "Alert on 5-Man Dungeon Bosses", tooltip = "Triggers the Boss Lesser-Ammo HUD Alert on 5-man dungeon bosses.", key = "bossAlertDungeon", col = 1, indent = 20, compact = true, onChange = function()
-            UpdateTrackingAndHUD()
-        end },
-        { label = "Auto-Shuffle Overflow into Quiver", tooltip = "Consolidates partial stacks and moves ammo from general bags into open quiver slots.", key = "autoShuffle", col = 1, onChange = function(val)
-            if val then QueueShuffle() end
-        end },
-        { label = "Auto-Restock Ammo at Vendors", tooltip = "Automatically buys the highest usable ammo matching your currently equipped ranged weapon (Arrows for Bows/Crossbows, Bullets for Guns) when talking to a merchant.", key = "autoRestock", col = 1 },
+        local function CreateDualVendorSlider(parent)
+        local container = CreateFrame("Frame", nil, parent)
+        container:SetHeight(106)
+
+        local topTitle = container:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        topTitle:SetPoint("TOPLEFT", 0, 0)
+        topTitle:SetText("Auto-Vendor Ammo Target")
+
+        local liveReadout = container:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        liveReadout:SetPoint("TOPRIGHT", 0, 0)
+
+        local track = container:CreateTexture(nil, "BACKGROUND")
+        track:SetPoint("TOPLEFT", 2, -46)
+        track:SetPoint("TOPRIGHT", -2, -46)
+        track:SetHeight(12)
+        track:SetTexture("Interface\\Buttons\\WHITE8X8")
+
+        local trackBorder = CreateFrame("Frame", nil, container, "BackdropTemplate")
+        trackBorder:SetPoint("TOPLEFT", track, "TOPLEFT", -1, 1)
+        trackBorder:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", 1, -1)
+
+        local quiverFill = container:CreateTexture(nil, "ARTWORK", nil, 1)
+        quiverFill:SetPoint("TOPLEFT", track, "TOPLEFT", 0, 0)
+        quiverFill:SetHeight(12)
+        quiverFill:SetTexture("Interface\\Buttons\\WHITE8X8")
+
+        local overflowFill = container:CreateTexture(nil, "ARTWORK", nil, 1)
+        overflowFill:SetHeight(12)
+        overflowFill:SetTexture("Interface\\Buttons\\WHITE8X8")
+
+        local ticks = {}
+        for i = 1, 35 do
+            local tick = container:CreateTexture(nil, "ARTWORK", nil, 3)
+            ticks[i] = tick
+        end
+
+        local topThumb = CreateFrame("Button", nil, container)
+        topThumb:SetSize(28, 22)
+        topThumb:EnableMouse(true)
+        local topIcon = topThumb:CreateTexture(nil, "OVERLAY")
+        topIcon:SetSize(15, 15)
+        topIcon:SetPoint("BOTTOM", topThumb, "BOTTOM", 0, 0)
+        topIcon:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+        topIcon:SetRotation(math.rad(-90))
+        local topTag = topThumb:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        topTag:SetPoint("BOTTOM", topIcon, "TOP", 0, 1)
+
+        local botThumb = CreateFrame("Button", nil, container)
+        botThumb:SetSize(44, 22)
+        botThumb:EnableMouse(true)
+        local botIcon = botThumb:CreateTexture(nil, "OVERLAY")
+        botIcon:SetSize(15, 15)
+        botIcon:SetPoint("TOP", botThumb, "TOP", 0, 0)
+        botIcon:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+        botIcon:SetRotation(math.rad(90))
+        local botTag = botThumb:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        botTag:SetPoint("TOP", botIcon, "BOTTOM", 0, -1)
+
+        local capMarker = container:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        capMarker:SetText("Q Full")
+
+        local subText = container:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        subText:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -90)
+
+        local sliderWidgetData = {
+            kind = "dualSlider",
+            topTitle = topTitle,
+            liveReadout = liveReadout,
+            subText = subText,
+            track = track,
+            trackBorder = trackBorder,
+            quiverFill = quiverFill,
+            overflowFill = overflowFill,
+            topIcon = topIcon,
+            botIcon = botIcon,
+            ticks = ticks,
+            maxQuiver = 16,
+        }
+        table.insert(themedWidgets, sliderWidgetData)
+
+        local draggingMode = nil
+
+        local function GetBounds()
+            local maxQuiver = GetEquippedQuiverSlots()
+            local maxOverflow = 16
+            return maxQuiver, maxOverflow, maxQuiver + maxOverflow
+        end
+
+        local function UpdateLayout()
+            if not QuiverMasterDB then return end
+            local trackW = track:GetWidth()
+            if not trackW or trackW <= 0 then return end
+
+            local maxQuiver, _, maxTotal = GetBounds()
+            sliderWidgetData.maxQuiver = maxQuiver
+
+            local qVal = QuiverMasterDB.restockQuiverCap
+            if qVal == nil then qVal = maxQuiver end
+            qVal = math.min(maxQuiver, math.max(0, qVal))
+            QuiverMasterDB.restockQuiverCap = qVal
+
+            local savedOverflow = math.min(16, math.max(0, QuiverMasterDB.restockOverflowStacks or 0))
+            local isQuiverFull = (qVal >= maxQuiver)
+            local activeOverflow = isQuiverFull and savedOverflow or 0
+
+            local capX = trackW * (maxQuiver / maxTotal)
+            local qX = trackW * (qVal / maxTotal)
+            local oEnd = trackW * ((maxQuiver + activeOverflow) / maxTotal)
+
+            quiverFill:SetWidth(math.max(0.1, qX))
+            overflowFill:ClearAllPoints()
+            overflowFill:SetPoint("TOPLEFT", track, "TOPLEFT", capX, 0)
+            overflowFill:SetWidth(math.max(0.1, oEnd - capX))
+
+            local pal = GetActiveBarPalette()
+            local h = pal.barHeight or 12
+            for i = 1, #ticks do
+                if i < maxTotal and pal.showTicks then
+                    ticks[i]:Show()
+                    ticks[i]:SetSize(i == maxQuiver and 2 or 1, i == maxQuiver and (h + 6) or math.max(4, h - 3))
+                    ticks[i]:ClearAllPoints()
+                    ticks[i]:SetPoint("CENTER", track, "LEFT", trackW * (i / maxTotal), 0)
+                    if i == maxQuiver then
+                        ticks[i]:SetColorTexture(pal.tickColor[1], pal.tickColor[2], pal.tickColor[3], math.min(1, (pal.tickColor[4] or 0.25) + 0.45))
+                    else
+                        ticks[i]:SetColorTexture(unpack(pal.tickColor))
+                    end
+                else
+                    ticks[i]:Hide()
+                end
+            end
+
+            capMarker:ClearAllPoints()
+            capMarker:SetPoint("BOTTOM", track, "TOPLEFT", capX, 4)
+            if isQuiverFull then
+                capMarker:SetTextColor(unpack(pal.quiverFill))
+            else
+                capMarker:SetTextColor(0.65, 0.68, 0.72, 0.85)
+            end
+
+            topThumb:ClearAllPoints()
+            topThumb:SetPoint("BOTTOM", track, "TOPLEFT", qX, 2)
+            if isQuiverFull then
+                topIcon:Hide()
+                topTag:Hide()
+            else
+                topIcon:Show()
+                topTag:Show()
+                topTag:ClearAllPoints()
+                if qVal == 0 then
+                    topTag:SetPoint("BOTTOMLEFT", topIcon, "TOPLEFT", 0, 1)
+                    topTag:SetText("Manual")
+                else
+                    topTag:SetPoint("BOTTOM", topIcon, "TOP", 0, 1)
+                    topTag:SetText("Q:" .. qVal)
+                end
+            end
+
+            botThumb:ClearAllPoints()
+            botThumb:SetPoint("TOP", track, "BOTTOMLEFT", oEnd, -2)
+            if isQuiverFull then
+                botThumb:SetAlpha(1.0)
+                botTag:SetText("+" .. activeOverflow)
+                subText:SetText(format("Quiver full (%d/%d) — click or drag right half to set bag overflow (+0 to +16).", maxQuiver, maxQuiver))
+            else
+                botThumb:SetAlpha(0.35)
+                botTag:SetText(savedOverflow > 0 and format("Locked (+%d)", savedOverflow) or "Locked")
+                subText:SetText(format("Fill Quiver to %d/%d to unlock Bag Overflow slots (previous +%d remembered).", maxQuiver, maxQuiver, savedOverflow))
+            end
+
+            local totalStacks = qVal + activeOverflow
+            if totalStacks == 0 then
+                liveReadout:SetText("|cff5cc8ffManual Vendor Card (0 rounds)|r")
+            else
+                liveReadout:SetText(format("Quiver: %d  |  Overflow: +%d  |  Total: %d (%d)",
+                    qVal, activeOverflow, totalStacks, totalStacks * 200))
+            end
+        end
+
+        local function SlotFromCursor()
+            local left = track:GetLeft()
+            local trackW = track:GetWidth()
+            local _, _, maxTotal = GetBounds()
+            if not left or not trackW or trackW <= 0 then return 0 end
+            local cursorX = GetCursorPosition() / track:GetEffectiveScale()
+            local pct = math.max(0, math.min(1, (cursorX - left) / trackW))
+            return math.floor((pct * maxTotal) + 0.5)
+        end
+
+        local trackHit = CreateFrame("Button", nil, container)
+        trackHit:SetPoint("TOPLEFT", track, "TOPLEFT", -4, 4)
+        trackHit:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", 4, -4)
+        trackHit:EnableMouse(true)
+
+        trackHit:SetScript("OnMouseDown", function()
+            local maxQuiver, maxOverflow = GetBounds()
+            local slot = SlotFromCursor()
+            if slot <= maxQuiver then
+                QuiverMasterDB.restockQuiverCap = math.max(0, slot)
+                draggingMode = "top"
+            elseif (QuiverMasterDB.restockQuiverCap or 0) >= maxQuiver then
+                QuiverMasterDB.restockOverflowStacks = math.min(maxOverflow, math.max(0, slot - maxQuiver))
+                draggingMode = "bottom"
+            end
+            NotifySync()
+        end)
+        trackHit:SetScript("OnMouseUp", function() draggingMode = nil end)
+
+        topThumb:SetScript("OnMouseDown", function() draggingMode = "top" end)
+        topThumb:SetScript("OnMouseUp", function() draggingMode = nil end)
+        botThumb:SetScript("OnMouseDown", function()
+            local maxQuiver = GetBounds()
+            if (QuiverMasterDB.restockQuiverCap or 0) >= maxQuiver then draggingMode = "bottom" end
+        end)
+        botThumb:SetScript("OnMouseUp", function() draggingMode = nil end)
+
+        container:SetScript("OnUpdate", function()
+            if not draggingMode then return end
+            if not IsMouseButtonDown("LeftButton") then draggingMode = nil return end
+            local maxQuiver, maxOverflow = GetBounds()
+            local slot = SlotFromCursor()
+            if draggingMode == "top" then
+                QuiverMasterDB.restockQuiverCap = math.min(maxQuiver, math.max(0, slot))
+            elseif draggingMode == "bottom" and (QuiverMasterDB.restockQuiverCap or 0) >= maxQuiver then
+                QuiverMasterDB.restockOverflowStacks = math.min(maxOverflow, math.max(0, slot - maxQuiver))
+            end
+            NotifySync()
+        end)
+
+        container:SetScript("OnSizeChanged", UpdateLayout)
+        container:SetScript("OnShow", UpdateLayout)
+        table.insert(syncCallbacks, UpdateLayout)
+        return container
+    end
+
+    local function MakeUserPresetButton(parent, height, slotIndex)
+        local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+        btn:SetHeight(height)
+        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+
+        local bg = btn:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+
+        local border = CreateFrame("Frame", nil, btn, "BackdropTemplate")
+        border:SetAllPoints()
+        border:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+
+        local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetPoint("CENTER")
+        fs:SetWordWrap(false)
+
+        local function GetPresetSlot()
+            QuiverMasterDB.userPresets = QuiverMasterDB.userPresets or {
+                { name = "Preset 1", q = 16, o = 4 },
+                { name = "Preset 2", q = 16, o = 12 },
+            }
+            return QuiverMasterDB.userPresets[slotIndex]
+        end
+
+        local function RefreshLabel()
+            if not QuiverMasterDB then return end
+            local p = GetPresetSlot()
+            local suffix = format(" (%d+%d)", p.q or 0, p.o or 0)
+            local maxTextWidth = math.max(40, (btn:GetWidth() or 120) - 10)
+            local displayName = p.name or ("Preset " .. slotIndex)
+
+            fs:SetText(displayName .. suffix)
+            if fs:GetUnboundedStringWidth() > maxTextWidth then
+                local trimmed = displayName
+                while #trimmed > 1 do
+                    trimmed = trimmed:sub(1, -2)
+                    fs:SetText(trimmed .. "..." .. suffix)
+                    if fs:GetUnboundedStringWidth() <= maxTextWidth then break end
+                end
+            end
+        end
+        btn:SetScript("OnSizeChanged", RefreshLabel)
+        table.insert(syncCallbacks, RefreshLabel)
+
+        local function PromptPresetName()
+            if not panel.renameBox then
+                local box = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+                box:SetSize(290, 86)
+                box:SetPoint("CENTER")
+                box:SetFrameStrata("FULLSCREEN_DIALOG")
+                box:SetBackdrop({
+                    bgFile = "Interface\\Buttons\\WHITE8X8",
+                    edgeFile = "Interface\\Buttons\\WHITE8X8",
+                    edgeSize = 2,
+                })
+                box:SetBackdropColor(0.06, 0.07, 0.09, 0.98)
+                box:SetBackdropBorderColor(0.20, 0.78, 0.45, 1.0)
+                box:EnableMouse(true)
+
+                local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+                title:SetPoint("TOP", 0, -10)
+                title:SetText("Name Your Saved Preset")
+
+                local eb = CreateFrame("EditBox", nil, box, "InputBoxTemplate")
+                eb:SetSize(230, 22)
+                eb:SetPoint("TOP", 0, -32)
+                eb:SetMaxLetters(24)
+                eb:SetAutoFocus(true)
+                box.eb = eb
+
+                local saveBtn = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
+                saveBtn:SetSize(90, 22)
+                saveBtn:SetPoint("BOTTOM", 0, 10)
+                saveBtn:SetText("Save")
+
+                local function Commit()
+                    local txt = strtrim(eb:GetText() or "")
+                    if txt ~= "" and box.targetPreset then
+                        box.targetPreset.name = txt
+                    end
+                    if box.refreshFn then box.refreshFn() end
+                    box:Hide()
+                end
+
+                eb:SetScript("OnEnterPressed", Commit)
+                eb:SetScript("OnEscapePressed", function() box:Hide() end)
+                saveBtn:SetScript("OnClick", Commit)
+                panel.renameBox = box
+            end
+
+            local box = panel.renameBox
+            box.targetPreset = GetPresetSlot()
+            box.refreshFn = RefreshLabel
+            box.eb:SetText(box.targetPreset.name or ("Preset " .. slotIndex))
+            box:Show()
+            box.eb:SetFocus()
+            box.eb:HighlightText()
+        end
+
+        btn:SetScript("OnClick", function(_, mouseButton)
+            local p = GetPresetSlot()
+            if mouseButton == "RightButton" or IsShiftKeyDown() then
+                p.q = QuiverMasterDB.restockQuiverCap or GetEquippedQuiverSlots()
+                p.o = QuiverMasterDB.restockOverflowStacks or 0
+                RefreshLabel()
+                PromptPresetName()
+            else
+                QuiverMasterDB.restockQuiverCap = math.min(GetEquippedQuiverSlots(), p.q or 0)
+                QuiverMasterDB.restockOverflowStacks = p.o or 0
+                NotifySync()
+            end
+        end)
+
+        btn:SetScript("OnEnter", function(self)
+            local p = GetPresetSlot()
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(format("%s (%d Quiver + %d Overflow)", p.name or "Preset", p.q or 0, p.o or 0), 1, 1, 1)
+            GameTooltip:AddLine("Left-Click: Load preset", 0.3, 0.9, 0.5)
+            GameTooltip:AddLine("Right-Click or Shift-Click: Save & rename", 1.0, 0.82, 0.0)
+            GameTooltip:Show()
+        end)
+        btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+        table.insert(themedWidgets, { kind = "userPresetBtn", bg = bg, border = border, fs = fs })
+        return btn
+    end
+
+    local sliderSyncers = {}
+    local function CreateThemedSliderRow(parent, labelStr, key, minVal, maxVal, step, formatFunc, onChange)
+        local row = CreateFrame("Frame", nil, parent)
+        row:SetHeight(22)
+
+        local lbl = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        lbl:SetPoint("LEFT", 0, 0)
+        lbl:SetText(labelStr)
+        table.insert(themedWidgets, { kind = "label", fs = lbl })
+
+        local valFs = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        valFs:SetPoint("RIGHT", 0, 0)
+        valFs:SetWidth(64)
+        valFs:SetJustifyH("RIGHT")
+        table.insert(themedWidgets, { kind = "accentLabel", fs = valFs })
+
+        local slider = CreateFrame("Slider", nil, row)
+        slider:SetPoint("LEFT", 215, 0)
+        slider:SetPoint("RIGHT", valFs, "LEFT", -10, 0)
+        slider:SetHeight(14)
+        slider:SetOrientation("HORIZONTAL")
+        slider:SetMinMaxValues(minVal, maxVal)
+        slider:SetValueStep(step)
+        slider:SetObeyStepOnDrag(true)
+
+        local track = slider:CreateTexture(nil, "BACKGROUND")
+        track:SetPoint("LEFT", 0, 0)
+        track:SetPoint("RIGHT", 0, 0)
+        track:SetHeight(4)
+        track:SetTexture("Interface\\Buttons\\WHITE8X8")
+
+        local thumb = slider:CreateTexture(nil, "OVERLAY")
+        thumb:SetSize(8, 14)
+        thumb:SetTexture("Interface\\Buttons\\WHITE8X8")
+        slider:SetThumbTexture(thumb)
+
+        local fill = slider:CreateTexture(nil, "ARTWORK")
+        fill:SetPoint("LEFT", track, "LEFT", 0, 0)
+        fill:SetPoint("RIGHT", thumb, "CENTER", 0, 0)
+        fill:SetHeight(4)
+        fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+
+        local updating = false
+        local function SyncVal(val)
+            updating = true
+            val = math.floor((val / step) + 0.5) * step
+            if step < 1 then val = tonumber(format("%.2f", val)) end
+            slider:SetValue(val)
+            valFs:SetText(formatFunc(val))
+            updating = false
+        end
+
+        slider:SetScript("OnValueChanged", function(_, val)
+            if updating or not QuiverMasterDB then return end
+            val = math.floor((val / step) + 0.5) * step
+            if step < 1 then val = tonumber(format("%.2f", val)) end
+            QuiverMasterDB[key] = val
+            valFs:SetText(formatFunc(val))
+            if onChange then onChange(val) end
+        end)
+
+        table.insert(sliderSyncers, function()
+            SyncVal(QuiverMasterDB[key] or minVal)
+        end)
+        table.insert(themedWidgets, { kind = "miniSlider", track = track, fill = fill, thumb = thumb })
+        return row
+    end
+
+        local card = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    card:SetPoint("TOPLEFT", 8, -8)
+    card:SetPoint("BOTTOMRIGHT", -8, 8)
+
+    panel.cardBg = card:CreateTexture(nil, "BACKGROUND")
+    panel.cardBg:SetAllPoints()
+    panel.cardBg:SetTexture("Interface\\Buttons\\WHITE8X8")
+
+    panel.cardBorder = CreateFrame("Frame", nil, card, "BackdropTemplate")
+    panel.cardBorder:SetAllPoints()
+    panel.cardBorder:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
+
+    local headerIcon = card:CreateTexture(nil, "ARTWORK")
+    headerIcon:SetSize(22, 22)
+    headerIcon:SetPoint("TOPLEFT", 16, -12)
+    headerIcon:SetTexture("Interface\\AddOns\\QuiverMaster\\icon")
+    headerIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    panel.titleFs = card:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    panel.titleFs:SetPoint("LEFT", headerIcon, "RIGHT", 8, 0)
+    panel.titleFs:SetText("QuiverMaster")
+
+    panel.themeBadge = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    panel.themeBadge:SetPoint("LEFT", panel.titleFs, "RIGHT", 12, -1)
+
+    local openThemesBtn = MakeFlatButton(card, 120, 22, "Themes Page >", function()
+        if Settings and Settings.OpenToCategory and themesCategoryID then
+            Settings.OpenToCategory(themesCategoryID)
+        end
+    end)
+    openThemesBtn:SetPoint("TOPRIGHT", -16, -12)
+
+    -- ScrollFrame inside the themed card so all controls have generous breathing room
+    local scrollFrame = CreateFrame("ScrollFrame", nil, card, "UIPanelScrollFrameTemplate")
+    scrollFrame:SetPoint("TOPLEFT", 14, -42)
+    scrollFrame:SetPoint("BOTTOMRIGHT", -30, 12)
+
+    local content = CreateFrame("Frame", nil, scrollFrame)
+    content:SetSize(540, 560)
+    scrollFrame:SetScrollChild(content)
+    scrollFrame:SetScript("OnSizeChanged", function(self)
+        content:SetWidth(self:GetWidth())
+    end)
+
+    local function AddDivider(anchor, yOff)
+        local d = content:CreateTexture(nil, "ARTWORK")
+        d:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, yOff or -10)
+        d:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
+        d:SetHeight(1)
+        table.insert(themedWidgets, { kind = "divider", tex = d })
+        return d
+    end
+
+    -- 1. VENDOR DUAL-THUMB SLIDER FIRST (Full Window Width)
+    local dualSlider = CreateDualVendorSlider(content)
+    dualSlider:SetPoint("TOPLEFT", 2, -2)
+    dualSlider:SetPoint("TOPRIGHT", -4, -2)
+
+    -- 4 Equal-Width Preset Buttons spanning the exact width of the slider bar
+    local presetRow = CreateFrame("Frame", nil, content)
+    presetRow:SetPoint("TOPLEFT", dualSlider, "BOTTOMLEFT", 0, -4)
+    presetRow:SetPoint("TOPRIGHT", dualSlider, "BOTTOMRIGHT", 0, -4)
+    presetRow:SetHeight(24)
+
+    local btnManual = MakeFlatButton(presetRow, 100, 24, "Manual Card (0+0)", function()
+        QuiverMasterDB.restockQuiverCap = 0
+        QuiverMasterDB.restockOverflowStacks = 0
+        NotifySync()
+    end)
+    local btnFull = MakeFlatButton(presetRow, 100, 24, "Full Quiver", function()
+        QuiverMasterDB.restockQuiverCap = GetEquippedQuiverSlots()
+        QuiverMasterDB.restockOverflowStacks = 0
+        NotifySync()
+    end)
+    local btnUser1 = MakeUserPresetButton(presetRow, 24, 1)
+    local btnUser2 = MakeUserPresetButton(presetRow, 24, 2)
+
+    local presetBtns = { btnManual, btnFull, btnUser1, btnUser2 }
+    presetRow:SetScript("OnSizeChanged", function(self)
+        local w = self:GetWidth()
+        if not w or w <= 0 then return end
+        local gap = 8
+        local bW = (w - (gap * 3)) / 4
+        for i, b in ipairs(presetBtns) do
+            b:ClearAllPoints()
+            b:SetWidth(bW)
+            b:SetPoint("TOPLEFT", (i - 1) * (bW + gap), 0)
+        end
+    end)
+
+    local goldSlider = CreateThemedSliderRow(content, "Vendor Restock Gold Reserve", "restockGoldReserve", 0, 5, 0.5, function(v)
+        if v == 0 then return "0 (Off)" end
+        return (v % 1 == 0) and format("%dg", v) or format("%.1fg", v)
+    end)
+    goldSlider:SetPoint("TOPLEFT", presetRow, "BOTTOMLEFT", 0, -10)
+    goldSlider:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
+
+    local div1 = AddDivider(goldSlider, -10)
+
+    -- 2. CHECKBOX OPTIONS SECOND (Clean 2-Column Grid)
+    local cbHeader = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    cbHeader:SetPoint("TOPLEFT", div1, "BOTTOMLEFT", 0, -8)
+    cbHeader:SetText("General & Automation")
+    table.insert(themedWidgets, { kind = "header", fs = cbHeader })
+
+    local cbGrid = CreateFrame("Frame", nil, content)
+    cbGrid:SetPoint("TOPLEFT", cbHeader, "BOTTOMLEFT", 0, -4)
+    cbGrid:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
+    cbGrid:SetHeight(72)
+
+    local checkControls = {}
+    local checkDefs = {
+        { key = "enabled",     label = "Enable QuiverMaster",           col = 0, row = 0, onChange = function() UpdateTrackingAndHUD() end },
+        { key = "hud",         label = "Show Ammo HUD",                 col = 0, row = 1, onChange = function() UpdateTrackingAndHUD() end },
+        { key = "locked",      label = "Lock HUD Position",             col = 0, row = 2 },
+        { key = "autoEquip",   label = "Better Ammo HUD Alert",         col = 1, row = 0, onChange = function() UpdateTrackingAndHUD() end },
+        { key = "autoShuffle", label = "Auto-Shuffle Overflow to Quiver", col = 1, row = 1, onChange = function(v) if v then QueueShuffle() end end },
     }
 
-    local col2X = 300
-    local colY = { [0] = -14, [1] = -14 }
-    local bottomLeftCheckbox
-
-    for _, def in ipairs(checkboxDefs) do
-        local col = def.col
-        local indent = def.indent or 0
-        local stepY = def.compact and 23 or 28
-
-        local cb = CreateFrame("CheckButton", nil, panel, "InterfaceOptionsCheckButtonTemplate")
-        if def.compact then
-            cb:SetScale(0.92)
-            cb:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", ((col * col2X) + indent) / 0.92, colY[col] / 0.92)
-        else
-            cb:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", (col * col2X) + indent, colY[col])
-        end
+    for _, def in ipairs(checkDefs) do
+        local cb = CreateFrame("CheckButton", nil, cbGrid, "InterfaceOptionsCheckButtonTemplate")
+        cb:SetScale(0.90)
+        cb:SetPoint("TOPLEFT", (def.col * 270) / 0.90, -(def.row * 24) / 0.90)
         cb.Text:SetText(def.label)
-        cb.tooltipText = def.label
-        cb.tooltipRequirement = def.tooltip
         cb:SetScript("OnClick", function(self)
             QuiverMasterDB[def.key] = self:GetChecked() and true or false
             if def.onChange then def.onChange(QuiverMasterDB[def.key]) end
         end)
-        controls[def.key] = cb
-        colY[col] = colY[col] - stepY
-        if col == 0 then
-            bottomLeftCheckbox = cb
-        end
-        if def.key == "bossAlertDungeon" then
-            panel.bossSoundAnchorY = colY[1] - 2
-            colY[1] = colY[1] - 28
-        end
+        checkControls[def.key] = cb
     end
 
-    local bossSoundRow = CreateFrame("Frame", nil, panel)
-    bossSoundRow:SetSize(270, 22)
-    bossSoundRow:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", col2X + 22, panel.bossSoundAnchorY or -88)
+    local scaleSlider = CreateThemedSliderRow(content, "HUD Scale", "hudScale", 0.5, 2.0, 0.05, function(v)
+        return format("%.2fx", v)
+    end, function() ApplyHUDSettings() end)
+    scaleSlider:SetPoint("TOPLEFT", cbGrid, "BOTTOMLEFT", 0, -6)
+    scaleSlider:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
 
+    local div2 = AddDivider(scaleSlider, -10)
+    -- 3. ALERT BARS + BOSS LESSER-AMMO ALERT AT THE BOTTOM
+    local alertHeader = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    alertHeader:SetPoint("TOPLEFT", div2, "BOTTOMLEFT", 0, -8)
+    alertHeader:SetText("Ammo Thresholds & Boss Alerts")
+    table.insert(themedWidgets, { kind = "header", fs = alertHeader })
 
-    local bossSoundLabel = bossSoundRow:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    bossSoundLabel:SetPoint("LEFT", 2, 0)
-    bossSoundLabel:SetText("Sound:")
+    local tierRefreshers = {}
+    local function BuildAlertTier(anchor, labelStr, prefix, thresholdKey, minVal, maxVal, step, defaultSound, resetFlag)
+        local refreshRow
+        local sRow = CreateThemedSliderRow(content, labelStr, thresholdKey, minVal, maxVal, step, function(v)
+            return v == 0 and "0 (Off)" or tostring(v)
+        end, function() if refreshRow then refreshRow() end end)
+        sRow:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+        sRow:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
 
-    local bossSoundBtn = CreateFrame("Button", nil, bossSoundRow, "UIPanelButtonTemplate")
-    bossSoundBtn:SetSize(124, 20)
-    bossSoundBtn:SetPoint("LEFT", bossSoundLabel, "RIGHT", 6, 0)
+        local sub = CreateFrame("Frame", nil, content)
+        sub:SetPoint("TOPLEFT", sRow, "BOTTOMLEFT", 12, -2)
+        sub:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
+        sub:SetHeight(20)
 
-    local bossTestBtn = CreateFrame("Button", nil, bossSoundRow, "UIPanelButtonTemplate")
-    bossTestBtn:SetSize(46, 20)
-    bossTestBtn:SetPoint("LEFT", bossSoundBtn, "RIGHT", 6, 0)
-    bossTestBtn:SetText("Test")
+        local chatCb = CreateFrame("CheckButton", nil, sub, "InterfaceOptionsCheckButtonTemplate")
+        chatCb:SetScale(0.82)
+        chatCb:SetPoint("LEFT", 0, 0)
+        chatCb.Text:SetText("Chat")
+        chatCb:SetScript("OnClick", function(self) QuiverMasterDB[prefix .. "Chat"] = self:GetChecked() and true or false end)
 
-    bossSoundBtn:SetScript("OnClick", function(self)
+        local scrCb = CreateFrame("CheckButton", nil, sub, "InterfaceOptionsCheckButtonTemplate")
+        scrCb:SetScale(0.82)
+        scrCb:SetPoint("LEFT", 95, 0)
+        scrCb.Text:SetText("Center Screen")
+        scrCb:SetScript("OnClick", function(self) QuiverMasterDB[prefix .. "Screen"] = self:GetChecked() and true or false end)
+
+        local sndBtn, sndFs = MakeFlatButton(sub, 126, 18, "Sound", function(self)
+            local cur = QuiverMasterDB[prefix .. "Sound"] or defaultSound
+            OpenSoundMenu(self, cur, function(picked)
+                QuiverMasterDB[prefix .. "Sound"] = picked
+                if refreshRow then refreshRow() end
+            end)
+        end)
+        sndBtn:SetPoint("RIGHT", -52, 0)
+
+        local tstBtn = MakeFlatButton(sub, 46, 18, "Test", function()
+            resetFlag()
+            if prefix == "critical" then
+                RaidNotice_AddMessage(RaidWarningFrame, "ALMOST OUT! (Test Alert)", ChatTypeInfo["RAID_WARNING"])
+            elseif prefix == "low" then
+                RaidNotice_AddMessage(RaidWarningFrame, "LOW AMMO WARNING! (Test Alert)", ChatTypeInfo["RAID_WARNING"])
+            else
+                RaidNotice_AddMessage(RaidWarningFrame, "Ammo Reminder (Test Alert)", ChatTypeInfo["SYSTEM"])
+            end
+            PlayAlertSound(QuiverMasterDB[prefix .. "Sound"] or defaultSound)
+        end)
+        tstBtn:SetPoint("RIGHT", 0, 0)
+
+        refreshRow = function()
+            local isOn = ((QuiverMasterDB[thresholdKey] or 0) > 0)
+            chatCb:SetChecked(QuiverMasterDB[prefix .. "Chat"] ~= false)
+            scrCb:SetChecked(QuiverMasterDB[prefix .. "Screen"] ~= false)
+            sndFs:SetText(GetSoundLabel(QuiverMasterDB[prefix .. "Sound"] or defaultSound))
+            sub:SetAlpha(isOn and 1.0 or 0.45)
+        end
+        table.insert(tierRefreshers, refreshRow)
+        return sub
+    end
+
+    local warnSub = BuildAlertTier(alertHeader, "Ammo Reminder Threshold", "warn", "warnAt", 0, 1200, 50, "auction", function() warned400 = false end)
+    local lowSub  = BuildAlertTier(warnSub, "Low Ammo Warning Threshold", "low", "lowAt", 0, 800, 25, "raid", function() warned200 = false end)
+    local critSub = BuildAlertTier(lowSub, "Critical Ammo Threshold", "critical", "criticalAt", 0, 400, 10, "raid", function() warned50 = false end)
+
+    -- Boss Lesser-Ammo Alert & Sound Selector grouped cleanly at the very bottom
+    local bossRow = CreateFrame("Frame", nil, content)
+    bossRow:SetPoint("TOPLEFT", critSub, "BOTTOMLEFT", 0, -10)
+    bossRow:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
+    bossRow:SetHeight(24)
+
+    local bossCb = CreateFrame("CheckButton", nil, bossRow, "InterfaceOptionsCheckButtonTemplate")
+    bossCb:SetScale(0.90)
+    bossCb:SetPoint("LEFT", 0, 0)
+    bossCb.Text:SetText("Boss Lesser-Ammo Alert")
+    checkControls.bossAmmoAlert = bossCb
+
+    local raidCb = CreateFrame("CheckButton", nil, bossRow, "InterfaceOptionsCheckButtonTemplate")
+    raidCb:SetScale(0.84)
+    raidCb:SetPoint("LEFT", 215, 0)
+    raidCb.Text:SetText("Raid")
+    checkControls.bossAlertRaid = raidCb
+
+    local dungCb = CreateFrame("CheckButton", nil, bossRow, "InterfaceOptionsCheckButtonTemplate")
+    dungCb:SetScale(0.84)
+    dungCb:SetPoint("LEFT", 278, 0)
+    dungCb.Text:SetText("Dungeon")
+    checkControls.bossAlertDungeon = dungCb
+
+    local bossSoundBtn, bossSoundFs = MakeFlatButton(bossRow, 126, 20, "Ready Check", function(self)
         local cur = (QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready"
-        OpenSoundMenu(self, cur, function(pickedKey)
-            QuiverMasterDB.bossAmmoSound = pickedKey
+        OpenSoundMenu(self, cur, function(picked)
+            QuiverMasterDB.bossAmmoSound = picked
             if panel.UpdateBossSubControls then panel:UpdateBossSubControls() end
         end)
     end)
+    bossSoundBtn:SetPoint("RIGHT", -52, 0)
 
-    bossTestBtn:SetScript("OnClick", function()
+    local bossTestBtn = MakeFlatButton(bossRow, 46, 20, "Test", function()
         PlayAlertSound((QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready")
         bossTestUntil = GetTime() + 5
         UpdateTrackingAndHUD()
         C_Timer.After(5.05, function()
-            if GetTime() >= bossTestUntil then
-                UpdateTrackingAndHUD()
-            end
+            if GetTime() >= bossTestUntil then UpdateTrackingAndHUD() end
         end)
     end)
+    bossTestBtn:SetPoint("RIGHT", 0, 0)
 
     function panel:UpdateBossSubControls()
         local active = QuiverMasterDB and QuiverMasterDB.bossAmmoAlert and true or false
-        for _, subKey in ipairs({ "bossAlertRaid", "bossAlertDungeon" }) do
-            local sub = controls[subKey]
-            if sub then
-                sub:SetEnabled(active)
-                sub:SetAlpha(active and 1.0 or 0.45)
-            end
-        end
-        local curSound = (QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready"
-        bossSoundBtn:SetText(GetSoundLabel(curSound))
-        bossSoundBtn:SetEnabled(active)
-        bossTestBtn:SetEnabled(active)
-        bossSoundRow:SetAlpha(active and 1.0 or 0.45)
+        raidCb:SetEnabled(active); raidCb:SetAlpha(active and 1.0 or 0.45)
+        dungCb:SetEnabled(active); dungCb:SetAlpha(active and 1.0 or 0.45)
+        bossSoundFs:SetText(GetSoundLabel((QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready"))
+        bossSoundBtn:SetAlpha(active and 1.0 or 0.45)
+        bossTestBtn:SetAlpha(active and 1.0 or 0.45)
     end
 
-    local lastAnchor = bottomLeftCheckbox
-    local sliderCounter = 0
+    bossCb:SetScript("OnClick", function(self)
+        QuiverMasterDB.bossAmmoAlert = self:GetChecked() and true or false
+        UpdateTrackingAndHUD()
+        panel:UpdateBossSubControls()
+    end)
+    raidCb:SetScript("OnClick", function(self) QuiverMasterDB.bossAlertRaid = self:GetChecked() and true or false; UpdateTrackingAndHUD() end)
+    dungCb:SetScript("OnClick", function(self) QuiverMasterDB.bossAlertDungeon = self:GetChecked() and true or false; UpdateTrackingAndHUD() end)
 
-    local function AddSlider(label, key, minVal, maxVal, step, formatFunc, onChange, offsetY, tooltip)
-        sliderCounter = sliderCounter + 1
-        local sliderName = "QuiverMasterSlider" .. sliderCounter
-
-        local row = CreateFrame("Frame", nil, panel)
-        row:SetSize(575, 26)
-        row:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 0, offsetY or -12)
-
-        if tooltip then
-            row:EnableMouse(true)
-            row:SetScript("OnEnter", function(self)
-                GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-                GameTooltip:AddLine(label, 1, 0.82, 0)
-                GameTooltip:AddLine(tooltip, 1, 1, 1, true)
-                GameTooltip:Show()
-            end)
-            row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        end
-
-        local titleText = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        titleText:SetPoint("LEFT", 4, 0)
-        titleText:SetText(label)
-
-        local valueText = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        valueText:SetPoint("LEFT", row, "LEFT", 445, 0)
-        valueText:SetJustifyH("LEFT")
-
-        local slider
-        if C_XMLUtil and C_XMLUtil.GetTemplateInfo and C_XMLUtil.GetTemplateInfo("MinimalSliderWithSteppersTemplate") then
-            slider = CreateFrame("Slider", sliderName, row, "MinimalSliderWithSteppersTemplate")
-            slider:SetPoint("LEFT", row, "LEFT", 245, 0)
-            slider:SetWidth(185)
-            local steps = math.max(1, math.floor(((maxVal - minVal) / step) + 0.5))
-            slider:Init(minVal, minVal, maxVal, steps)
-        else
-            slider = CreateFrame("Slider", sliderName, row, "BackdropTemplate")
-            slider:SetSize(185, 14)
-            slider:SetPoint("LEFT", row, "LEFT", 245, 0)
-            slider:SetOrientation("HORIZONTAL")
-            slider:SetBackdrop({
-                bgFile = "Interface\Buttons\UI-SliderBar-Background",
-                edgeFile = "Interface\Buttons\UI-SliderBar-Border",
-                tile = true, tileSize = 8, edgeSize = 8,
-                insets = { left = 3, right = 3, top = 6, bottom = 6 },
-            })
-            slider:SetThumbTexture("Interface\Buttons\UI-SliderBar-Button-Horizontal")
-            slider:SetMinMaxValues(minVal, maxVal)
-            slider:SetValueStep(step)
-            slider:SetObeyStepOnDrag(true)
-        end
-
-        slider.formatFunc = formatFunc
-        slider.minVal = minVal
-        slider.maxVal = maxVal
-        slider.step = step
-
-        local function Normalize(val)
-            val = math.floor((val / step) + 0.5) * step
-            if step < 1 then
-                return tonumber(format("%.2f", val))
-            end
-            return math.floor(val + 0.5)
-        end
-
-        local function UpdateLabel(val)
-            valueText:SetText(formatFunc(val))
-        end
-
-        slider.SyncDisplay = function(self, val)
-            if self.SetValue then
-                self:SetValue(val)
-            elseif self.Slider and self.Slider.SetValue then
-                self.Slider:SetValue(val)
-            end
-            UpdateLabel(val)
-        end
-
-        slider.UpdateRange = function(self, newMin, newMax)
-            self.minVal = newMin
-            self.maxVal = newMax
-            if self.Init then
-                local steps = math.max(1, math.floor(((newMax - newMin) / self.step) + 0.5))
-                local cur = QuiverMasterDB[key] or newMax
-                self:Init(cur, newMin, newMax, steps)
-            elseif self.SetMinMaxValues then
-                self:SetMinMaxValues(newMin, newMax)
-            end
-        end
-
-        local function HandleChange(value)
-            value = Normalize(value)
-            QuiverMasterDB[key] = value
-            UpdateLabel(value)
-            if onChange then onChange(value) end
-        end
-
-        if slider.RegisterCallback and MinimalSliderWithSteppersMixin then
-            slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
-                HandleChange(value)
-            end)
-        else
-            slider:SetScript("OnValueChanged", function(_, value)
-                HandleChange(value)
-            end)
-        end
-
-        controls[key] = slider
-        lastAnchor = row
-        return slider
-    end
-
-    local restockSummaryText
-
-    local function UpdateRestockSummary()
-        local cap = QuiverMasterDB and QuiverMasterDB.restockQuiverCap
-        if cap == nil then cap = GetEquippedQuiverSlots() end
-        local overflow = (QuiverMasterDB and QuiverMasterDB.restockOverflowStacks) or 0
-        local isOff = (cap <= 0)
-
-        local ovSlider = controls.restockOverflowStacks
-        if ovSlider then
-            local row = ovSlider:GetParent()
-            if row then row:SetAlpha(isOff and 0.45 or 1.0) end
-            if ovSlider.SetEnabled then ovSlider:SetEnabled(not isOff) end
-            if ovSlider.Slider and ovSlider.Slider.SetEnabled then ovSlider.Slider:SetEnabled(not isOff) end
-            if ovSlider.Back and ovSlider.Back.SetEnabled then ovSlider.Back:SetEnabled(not isOff) end
-            if ovSlider.Forward and ovSlider.Forward.SetEnabled then ovSlider.Forward:SetEnabled(not isOff) end
-        end
-
-        if not restockSummaryText then return end
-        if isOff then
-            restockSummaryText:SetText("|cff888888Vendor restock disabled (0 arrows)|r")
-            return
-        end
-
-        local kind = GetWeaponAmmoKind()
-        local ammoWord = (kind == BULLET) and "bullets" or "arrows"
-
-        local totalAmmo, _, _, _, _, _, equippedCount, backupCount = GetAmmoState()
-        local currentVendorRounds = totalAmmo or 0
-        local extraAmmo = 0
-        if totalAmmo and totalAmmo > 0 and equippedCount and backupCount and backupCount > 0 then
-            extraAmmo = math.min(equippedCount, backupCount)
-            currentVendorRounds = math.max(equippedCount, backupCount)
-        end
-
-        local partialTopOff = 0
-        local rem = currentVendorRounds % 200
-        if rem > 0 then
-            partialTopOff = 200 - rem
-        end
-
-        local freeQuiverSlots, freeGeneralSlots = 0, 0
-        if kind then
-            freeQuiverSlots, freeGeneralSlots = GetFreeSlotBreakdown(kind)
-        end
-        local allowedOverflow = math.min(overflow, freeGeneralSlots)
-        local maxPhysicalAdd = partialTopOff + ((freeQuiverSlots + allowedOverflow) * 200)
-
-        local desiredRounds = (cap + overflow) * 200
-        local toBuy = math.max(0, math.min(desiredRounds - currentVendorRounds, maxPhysicalAdd))
-        local targetVendorRounds = currentVendorRounds + toBuy
-        local totalStacks = math.ceil(targetVendorRounds / 200)
-
-        local buyDeltaStr = (toBuy > 0)
-            and format("|cff33ff66+%d to buy|r", toBuy)
-            or "|cff8888880 to buy|r"
-
-        if extraAmmo > 0 then
-            restockSummaryText:SetText(format(
-                "|cffaaaaaaRestock target: |cffffffff%d %s|r (%d stacks) — |cff33ff66%d total|r with other ammo | You have |cffffffff%d|r (%s)|r",
-                targetVendorRounds, ammoWord, totalStacks, targetVendorRounds + extraAmmo, currentVendorRounds, buyDeltaStr
-            ))
-        else
-            restockSummaryText:SetText(format(
-                "|cffaaaaaaRestock target: |cffffffff%d %s|r (%d stacks) | You have |cffffffff%d|r (%s)|r",
-                targetVendorRounds, ammoWord, totalStacks, currentVendorRounds, buyDeltaStr
-            ))
-        end
-    end
-
-    AddSlider("Vendor Restock Cap (Quiver Stacks)", "restockQuiverCap", 0, 18, 1, function(v)
-        local maxSlots = GetEquippedQuiverSlots()
-        if v == 0 then return "0 (Off)" end
-        if v >= maxSlots then return format("%d (Full - %d)", maxSlots, maxSlots * 200) end
-        return format("%d stacks (%d)", v, v * 200)
-    end, function() UpdateRestockSummary() end, -64, "Matches your equipped ranged weapon (Arrows for Bows/Crossbows, Bullets for Guns) and buys the highest usable ammo up to this many quiver stacks.")
-
-    AddSlider("Overflow Vendor Restock (Bag Stacks)", "restockOverflowStacks", 0, 10, 1, function(v)
-        return v == 0 and "0 (Quiver Only)" or format("+%d stacks (%d)", v, v * 200)
-    end, function() UpdateRestockSummary() end, -8)
-
-    local summaryRow = CreateFrame("Frame", nil, panel)
-    summaryRow:SetSize(575, 18)
-    summaryRow:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 0, -2)
-    restockSummaryText = summaryRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    restockSummaryText:SetPoint("RIGHT", summaryRow, "RIGHT", -10, 0)
-    restockSummaryText:SetJustifyH("RIGHT")
-    lastAnchor = summaryRow
-
-    AddSlider("Vendor Restock Gold Reserve", "restockGoldReserve", 0, 5, 0.5, function(v)
-        if v == 0 then return "0 (Off)" end
-        return (v % 1 == 0) and format("%dg", v) or format("%.1fg", v)
-    end, nil, -8)
-    AddSlider("HUD Scale", "hudScale", 0.5, 2.0, 0.05, function(v) return format("%.2fx", v) end, function() ApplyHUDSettings() end, -8)
-    local tierAlertRefreshers = {}
-
-    local function AddTierAlertControls(prefix, thresholdKey, defaultSound, resetFlag)
-        local subRow = CreateFrame("Frame", nil, panel)
-        subRow:SetSize(575, 22)
-        subRow:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 0, -2)
-
-        local chatKey = prefix .. "Chat"
-        local screenKey = prefix .. "Screen"
-        local soundKey = prefix .. "Sound"
-
-        local function MakeMiniCheck(parent, label, tip)
-            local cb = CreateFrame("CheckButton", nil, parent, "InterfaceOptionsCheckButtonTemplate")
-            cb:SetScale(0.84)
-            cb.Text:SetText(label)
-            cb.tooltipText = label
-            cb.tooltipRequirement = tip
-            return cb
-        end
-
-        local chatCb = MakeMiniCheck(subRow, "Chat", "Print a warning message in your chat window.")
-        chatCb:SetPoint("LEFT", 14, 0)
-
-        local screenCb = MakeMiniCheck(subRow, "Center Screen", "Show a Raid-style center-screen warning banner.")
-        screenCb:SetPoint("LEFT", 96, 0)
-
-        local soundLabel = subRow:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-        soundLabel:SetPoint("LEFT", 245, 0)
-        soundLabel:SetText("Sound:")
-
-        local soundBtn = CreateFrame("Button", nil, subRow, "UIPanelButtonTemplate")
-        soundBtn:SetSize(128, 20)
-        soundBtn:SetPoint("LEFT", soundLabel, "RIGHT", 6, 0)
-
-        local testBtn = CreateFrame("Button", nil, subRow, "UIPanelButtonTemplate")
-        testBtn:SetSize(48, 20)
-        testBtn:SetPoint("LEFT", soundBtn, "RIGHT", 6, 0)
-        testBtn:SetText("Test")
-
-        local function RefreshTierRow()
-            local isOn = ((QuiverMasterDB[thresholdKey] or 0) > 0)
-            chatCb:SetChecked(QuiverMasterDB[chatKey] ~= false)
-            screenCb:SetChecked(QuiverMasterDB[screenKey] ~= false)
-
-            local curSound = QuiverMasterDB[soundKey] or defaultSound
-            soundBtn:SetText(GetSoundLabel(curSound))
-
-            chatCb:SetEnabled(isOn)
-            screenCb:SetEnabled(isOn)
-            soundBtn:SetEnabled(isOn)
-            testBtn:SetEnabled(isOn)
-            chatCb:SetAlpha(isOn and 1.0 or 0.45)
-            screenCb:SetAlpha(isOn and 1.0 or 0.45)
-            soundBtn:SetAlpha(isOn and 1.0 or 0.45)
-            testBtn:SetAlpha(isOn and 1.0 or 0.45)
-        end
-
-        chatCb:SetScript("OnClick", function(self)
-            QuiverMasterDB[chatKey] = self:GetChecked() and true or false
-        end)
-        screenCb:SetScript("OnClick", function(self)
-            QuiverMasterDB[screenKey] = self:GetChecked() and true or false
-        end)
-        soundBtn:SetScript("OnClick", function(self)
-            local cur = QuiverMasterDB[soundKey] or defaultSound
-            OpenSoundMenu(self, cur, function(pickedKey)
-                QuiverMasterDB[soundKey] = pickedKey
-                RefreshTierRow()
-            end)
-        end)
-
-        testBtn:SetScript("OnClick", function()
-            resetFlag()
-            if prefix == "critical" then
-                if QuiverMasterDB.criticalScreen ~= false then
-                    RaidNotice_AddMessage(RaidWarningFrame, "ALMOST OUT! (Test Alert)", ChatTypeInfo["RAID_WARNING"])
-                    UIErrorsFrame:AddMessage("ALMOST OUT! (Test Alert)", 1.0, 0.15, 0.15, 1.0, 6)
-                end
-                if QuiverMasterDB.criticalChat ~= false then
-                    print("|cffff2222QuiverMaster:|r ALMOST OUT! (Test Alert)")
-                end
-            elseif prefix == "low" then
-                if QuiverMasterDB.lowScreen ~= false then
-                    RaidNotice_AddMessage(RaidWarningFrame, "LOW AMMO WARNING! (Test Alert)", ChatTypeInfo["RAID_WARNING"])
-                end
-                if QuiverMasterDB.lowChat ~= false then
-                    print("|cffff6600QuiverMaster:|r LOW AMMO WARNING! (Test Alert)")
-                end
-            else
-                if QuiverMasterDB.warnScreen ~= false then
-                    RaidNotice_AddMessage(RaidWarningFrame, "Ammo Reminder (Test Alert)", ChatTypeInfo["SYSTEM"])
-                end
-                if QuiverMasterDB.warnChat ~= false then
-                    print("|cffffcc00QuiverMaster:|r Ammo Reminder (Test Alert)")
-                end
-            end
-            PlayAlertSound(QuiverMasterDB[soundKey] or defaultSound)
-        end)
-
-        table.insert(tierAlertRefreshers, RefreshTierRow)
-        lastAnchor = subRow
-        return RefreshTierRow
-    end
-
-    local refreshWarnRow
-    AddSlider("Ammo Reminder Threshold", "warnAt", 0, 1200, 50, function(v) return v == 0 and "0 (Off)" or tostring(v) end, function() if refreshWarnRow then refreshWarnRow() end end, -10)
-    refreshWarnRow = AddTierAlertControls("warn", "warnAt", "auction", function() warned400 = false end)
-
-    local refreshLowRow
-    AddSlider("Low Ammo Warning Threshold", "lowAt", 0, 800, 25, function(v) return v == 0 and "0 (Off)" or tostring(v) end, function() if refreshLowRow then refreshLowRow() end end, -8)
-    refreshLowRow = AddTierAlertControls("low", "lowAt", "raid", function() warned200 = false end)
-
-    local refreshCritRow
-    AddSlider("Critical Ammo Warning Threshold", "criticalAt", 0, 400, 10, function(v) return v == 0 and "0 (Off)" or tostring(v) end, function() if refreshCritRow then refreshCritRow() end end, -8)
-    refreshCritRow = AddTierAlertControls("critical", "criticalAt", "raid", function() warned50 = false end)
-    local resetBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    resetBtn:SetSize(150, 24)
-    resetBtn:SetPoint("TOPLEFT", lastAnchor, "BOTTOMLEFT", 4, -18)
-    resetBtn:SetText("Reset HUD Position")
-    resetBtn:SetScript("OnClick", function()
+    -- Reset Buttons at bottom of scroll area
+    local resetHudBtn = MakeFlatButton(content, 145, 22, "Reset HUD Position", function()
         QuiverMasterDB.point = { "CENTER", "UIParent", "CENTER", 0, -180 }
         ApplyHUDSettings()
         print("|cff33ff66QuiverMaster:|r HUD position reset.")
     end)
+    resetHudBtn:SetPoint("TOPLEFT", bossRow, "BOTTOMLEFT", 0, -14)
 
-    local defaultsBtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    defaultsBtn:SetSize(150, 24)
-    defaultsBtn:SetPoint("LEFT", resetBtn, "RIGHT", 12, 0)
-    defaultsBtn:SetText("Reset All Defaults")
-    defaultsBtn:SetScript("OnClick", function()
+    local resetAllBtn = MakeFlatButton(content, 145, 22, "Reset All Defaults", function()
         for k, v in pairs(defaults) do
             QuiverMasterDB[k] = type(v) == "table" and { unpack(v) } or v
         end
+        QuiverMasterDB.restockQuiverCap = GetEquippedQuiverSlots()
         ApplyHUDSettings()
         UpdateTrackingAndHUD()
-        QuiverMasterDB.restockQuiverCap = GetEquippedQuiverSlots()
         panel:Refresh()
         print("|cff33ff66QuiverMaster:|r All settings reset to defaults.")
     end)
+    resetAllBtn:SetPoint("LEFT", resetHudBtn, "RIGHT", 12, 0)
 
     function panel:Refresh()
         if not QuiverMasterDB then return end
-        local maxQuiver = GetEquippedQuiverSlots()
-        local capSlider = controls.restockQuiverCap
-        if capSlider then
-            local prevMax = capSlider.lastMax or maxQuiver
-            if QuiverMasterDB.restockQuiverCap == nil or QuiverMasterDB.restockQuiverCap >= prevMax then
-                QuiverMasterDB.restockQuiverCap = maxQuiver
-            elseif QuiverMasterDB.restockQuiverCap > maxQuiver then
-                QuiverMasterDB.restockQuiverCap = maxQuiver
-            end
-            capSlider.lastMax = maxQuiver
-            capSlider:UpdateRange(0, maxQuiver)
+        for k, cb in pairs(checkControls) do
+            cb:SetChecked(QuiverMasterDB[k] and true or false)
         end
-
-        for key, widget in pairs(controls) do
-            local val = QuiverMasterDB[key]
-            if widget:IsObjectType("CheckButton") then
-                widget:SetChecked(val)
-            elseif widget.SyncDisplay then
-                widget:SyncDisplay(val)
-            end
-        end
-        if self.UpdateBossSubControls then
-            self:UpdateBossSubControls()
-        end
-        for _, refreshFn in ipairs(tierAlertRefreshers) do
-            refreshFn()
-        end
-        UpdateRestockSummary()
+        for _, fn in ipairs(sliderSyncers) do fn() end
+        for _, fn in ipairs(tierRefreshers) do fn() end
+        self:UpdateBossSubControls()
+        NotifySync()
+        RefreshOptionsTheme()
     end
 
     panel:SetScript("OnShow", function(self) self:Refresh() end)
@@ -1965,281 +2764,215 @@ local function CreateOptionsPanel()
         InterfaceOptions_AddCategory(panel)
     end
 
-    local tPanel = CreateFrame("Frame", "QuiverMasterThemesPanel")
-    tPanel.name = "Themes"
-    tPanel.parent = "QuiverMaster"
-    themesPanel = tPanel
+        local tCardFrame = CreateFrame("Frame", nil, tPanel, "BackdropTemplate")
+    tCardFrame:SetPoint("TOPLEFT", 8, -8)
+    tCardFrame:SetPoint("BOTTOMRIGHT", -8, 8)
 
-    local tTitle = tPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    tTitle:SetPoint("TOPLEFT", 16, -16)
-    tTitle:SetText("QuiverMaster — HUD Themes")
+    tPanel.cardBg = tCardFrame:CreateTexture(nil, "BACKGROUND")
+    tPanel.cardBg:SetAllPoints()
+    tPanel.cardBg:SetTexture("Interface\\Buttons\\WHITE8X8")
 
-    local tSub = tPanel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    tSub:SetPoint("TOPLEFT", tTitle, "BOTTOMLEFT", 0, -6)
-    tSub:SetText("Click a style card to apply it to your ammo HUD and alert banner.")
+    tPanel.cardBorder = CreateFrame("Frame", nil, tCardFrame, "BackdropTemplate")
+    tPanel.cardBorder:SetAllPoints()
+    tPanel.cardBorder:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
+
+    tPanel.titleFs = tCardFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    tPanel.titleFs:SetPoint("TOPLEFT", 18, -14)
+    tPanel.titleFs:SetText("QuiverMaster — Themes & Bar Customization")
+
+    local tSub = tCardFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tSub:SetPoint("TOPLEFT", 18, -38)
+    tSub:SetText("Click a theme card to apply it to your Ammo HUD, Settings UI, and Auto-Vendor bar.")
 
     local cards = {}
-    local cardW, cardH = 285, 118
-    local gapX, gapY = 16, 14
+    local cardW, cardH = 266, 68
+    local gapX, gapY = 14, 8
 
     for idx, theme in ipairs(HUD_THEMES) do
         local col = (idx - 1) % 2
         local row = math.floor((idx - 1) / 2)
 
-        local card = CreateFrame("Button", nil, tPanel)
-        card:SetSize(cardW, cardH)
-        card:SetPoint("TOPLEFT", tSub, "BOTTOMLEFT", col * (cardW + gapX), -14 - row * (cardH + gapY))
-        ApplyPillVisuals(card, {
-            bg = { 0.08, 0.08, 0.09, 0.85 },
-            border = { 0.30, 0.30, 0.32, 0.90 },
-        })
+        local tCard = CreateFrame("Button", nil, tCardFrame, "BackdropTemplate")
+        tCard:SetSize(cardW, cardH)
+        tCard:SetPoint("TOPLEFT", 18 + col * (cardW + gapX), -56 - row * (cardH + gapY))
+        tCard:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
 
-        local nameText = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        nameText:SetPoint("TOPLEFT", 12, -10)
+        tCard.bg = tCard:CreateTexture(nil, "BACKGROUND")
+        tCard.bg:SetAllPoints()
+        tCard.bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+        tCard.bg:SetColorTexture(unpack(theme.bg))
+
+        local nameText = tCard:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        nameText:SetPoint("TOPLEFT", 10, -7)
         nameText:SetText(theme.name)
+        nameText:SetTextColor(unpack(theme.header or { 1, 0.82, 0 }))
 
-        local badgeText = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        badgeText:SetPoint("TOPRIGHT", -12, -11)
-        card.badgeText = badgeText
+        local badgeText = tCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        badgeText:SetPoint("TOPRIGHT", -10, -7)
+        tCard.badgeText = badgeText
 
-        local preview = CreateFrame("Frame", nil, card)
-        preview:SetSize(215, 26)
-        preview:SetPoint("TOP", 0, -34)
-        ApplyPillVisuals(preview, theme)
+        local prevTrack = tCard:CreateTexture(nil, "ARTWORK")
+        prevTrack:SetSize(cardW - 20, 7)
+        prevTrack:SetPoint("TOPLEFT", 10, -24)
+        prevTrack:SetColorTexture(unpack(theme.track or { 0.12, 0.14, 0.18, 1 }))
 
-        local prevLabel = preview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        prevLabel:SetPoint("LEFT", 10, 0)
-        prevLabel:SetText("Ammo: |cff33ff662617|r |T132382:14:14:0:0:64:64:5:59:5:59|t  |cff666666|||r  |cffffcc00600|r |T132384:14:14:0:0:64:64:5:59:5:59|t")
+        local prevQ = tCard:CreateTexture(nil, "OVERLAY")
+        prevQ:SetSize((cardW - 20) * 0.5, 7)
+        prevQ:SetPoint("LEFT", prevTrack, "LEFT", 0, 0)
+        prevQ:SetColorTexture(unpack(theme.fill or { 0.20, 0.85, 0.48, 1 }))
 
-        local prevSwap = CreateFrame("Frame", nil, preview)
-        prevSwap:SetSize(20, 20)
-        prevSwap:SetPoint("RIGHT", -4, 0)
-        ApplyPillVisuals(prevSwap, theme)
-        local prevSwapTex = prevSwap:CreateTexture(nil, "ARTWORK")
-        prevSwapTex:SetPoint("TOPLEFT", 2, -2)
-        prevSwapTex:SetPoint("BOTTOMRIGHT", -2, 2)
-        prevSwapTex:SetTexture(132384)
-        prevSwapTex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local prevO = tCard:CreateTexture(nil, "OVERLAY")
+        prevO:SetSize((cardW - 20) * 0.25, 7)
+        prevO:SetPoint("LEFT", prevQ, "RIGHT", 0, 0)
+        prevO:SetColorTexture(unpack(theme.overflow or { 0.36, 0.78, 1.00, 1 }))
 
-        local descText = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        descText:SetPoint("TOPLEFT", 12, -68)
-        descText:SetPoint("BOTTOMRIGHT", -12, 8)
+        local descText = tCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        descText:SetPoint("TOPLEFT", 10, -36)
+        descText:SetPoint("BOTTOMRIGHT", -10, 5)
         descText:SetJustifyH("LEFT")
         descText:SetJustifyV("TOP")
         descText:SetWordWrap(true)
-        descText:SetTextColor(0.75, 0.75, 0.78)
+        descText:SetTextColor(0.75, 0.77, 0.80)
         descText:SetText(theme.desc)
 
-        card:SetScript("OnClick", function()
+        tCard:SetScript("OnClick", function()
             QuiverMasterDB.hudTheme = theme.key
+            QuiverMasterDB.barTrackBg = theme.track and { unpack(theme.track) } or nil
+            QuiverMasterDB.barTrackBorder = theme.border and { unpack(theme.border) } or nil
+            QuiverMasterDB.barQuiverFill = theme.fill and { unpack(theme.fill) } or nil
+            QuiverMasterDB.barOverflowFill = theme.overflow and { unpack(theme.overflow) } or nil
+            QuiverMasterDB.barTickColor = theme.ticks and { unpack(theme.ticks) } or nil
             ApplyAllHUDThemes()
-        end)
-        card:SetScript("OnEnter", function(self)
-            if QuiverMasterDB.hudTheme ~= theme.key then
-                ApplyPillVisuals(self, {
-                    bg = { 0.12, 0.12, 0.14, 0.92 },
-                    border = { 0.65, 0.65, 0.70, 1.0 },
-                })
-            end
-        end)
-        card:SetScript("OnLeave", function()
+            RefreshOptionsTheme()
             tPanel:Refresh()
         end)
-
-        cards[theme.key] = card
+        cards[theme.key] = tCard
     end
 
-    local function OpenQMColorPicker(colorTbl, hasOpacity, onUpdate)
-        local prevR, prevG, prevB, prevA = colorTbl[1], colorTbl[2], colorTbl[3], colorTbl[4] or 1
+    local customHeader = tCardFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    customHeader:SetPoint("TOPLEFT", 18, -366)
+    customHeader:SetText("Custom Bar Colors, Slot Ticks, Border & Height")
+    table.insert(themedWidgets, { kind = "header", fs = customHeader })
+
+    local function OpenBarColorPicker(dbKey, palKey)
+        local pal = GetActiveBarPalette()
+        local c = QuiverMasterDB[dbKey] or pal[palKey]
+        local prevR, prevG, prevB, prevA = c[1], c[2], c[3], c[4] or 1.0
         local function ApplyCurrent()
             local r, g, b = ColorPickerFrame:GetColorRGB()
-            local a = hasOpacity and (ColorPickerFrame.GetColorAlpha and ColorPickerFrame:GetColorAlpha() or (1 - (OpacitySliderFrame and OpacitySliderFrame:GetValue() or 0))) or 1
-            colorTbl[1], colorTbl[2], colorTbl[3], colorTbl[4] = r, g, b, a
-            QuiverMasterDB.hudTheme = "custom"
-            onUpdate()
+            local a = ColorPickerFrame.GetColorAlpha and ColorPickerFrame:GetColorAlpha()
+                or (1.0 - (OpacitySliderFrame and OpacitySliderFrame:GetValue() or 0))
+            QuiverMasterDB[dbKey] = { r, g, b, a }
+            RefreshOptionsTheme()
         end
+        ColorPickerFrame:SetFrameStrata("FULLSCREEN_DIALOG")
         if ColorPickerFrame.SetupColorPickerAndShow then
             ColorPickerFrame:SetupColorPickerAndShow({
-                r = prevR,
-                g = prevG,
-                b = prevB,
-                opacity = prevA,
-                hasOpacity = hasOpacity,
+                r = prevR, g = prevG, b = prevB, opacity = prevA,
+                hasOpacity = true,
                 swatchFunc = ApplyCurrent,
                 opacityFunc = ApplyCurrent,
                 cancelFunc = function()
-                    colorTbl[1], colorTbl[2], colorTbl[3], colorTbl[4] = prevR, prevG, prevB, prevA
-                    onUpdate()
+                    QuiverMasterDB[dbKey] = { prevR, prevG, prevB, prevA }
+                    RefreshOptionsTheme()
                 end,
             })
         else
             ColorPickerFrame.func = ApplyCurrent
             ColorPickerFrame.opacityFunc = ApplyCurrent
             ColorPickerFrame.cancelFunc = function()
-                colorTbl[1], colorTbl[2], colorTbl[3], colorTbl[4] = prevR, prevG, prevB, prevA
-                onUpdate()
+                QuiverMasterDB[dbKey] = { prevR, prevG, prevB, prevA }
+                RefreshOptionsTheme()
             end
-            ColorPickerFrame.hasOpacity = hasOpacity
-            ColorPickerFrame.opacity = 1 - prevA
+            ColorPickerFrame.hasOpacity = true
+            ColorPickerFrame.opacity = 1.0 - prevA
             ColorPickerFrame:SetColorRGB(prevR, prevG, prevB)
             ColorPickerFrame:Show()
         end
     end
 
-    local customBox = CreateFrame("Frame", nil, tPanel)
-    customBox:SetSize(cardW * 2 + gapX, 78)
-    customBox:SetPoint("TOPLEFT", tSub, "BOTTOMLEFT", 0, -14 - 3 * (cardH + gapY))
-    ApplyPillVisuals(customBox, {
-        bg = { 0.08, 0.08, 0.09, 0.85 },
-        border = { 0.30, 0.30, 0.32, 0.90 },
-    })
-
-    local cTitle = customBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    cTitle:SetPoint("TOPLEFT", 12, -8)
-    cTitle:SetText("Custom Style")
-
-    local cBadge = customBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    cBadge:SetPoint("LEFT", cTitle, "RIGHT", 8, 0)
-
-    local function CreateSmallToolBtn(parent, width, label, withSwatch)
-        local btn = CreateFrame("Button", nil, parent)
-        btn:SetSize(width, 20)
-        ApplyPillVisuals(btn, {
-            bg = { 0.14, 0.14, 0.16, 0.95 },
-            border = { 0.45, 0.45, 0.48, 0.95 },
-        })
-        if withSwatch then
-            local swatch = btn:CreateTexture(nil, "ARTWORK")
-            swatch:SetSize(12, 12)
-            swatch:SetPoint("LEFT", 5, 0)
-            swatch:SetColorTexture(1, 1, 1, 1)
-            btn.swatch = swatch
-
-            local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            txt:SetPoint("LEFT", swatch, "RIGHT", 5, 0)
-            txt:SetText(label)
-            btn.label = txt
-        else
-            local txt = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            txt:SetPoint("CENTER", 0, 0)
-            txt:SetText(label)
-            btn.label = txt
-        end
-        return btn
-    end
-
-    local bgBtn = CreateSmallToolBtn(customBox, 106, "Background", true)
-    bgBtn:SetPoint("TOPLEFT", 12, -26)
-    bgBtn:SetScript("OnClick", function()
-        QuiverMasterDB.customBg = QuiverMasterDB.customBg or { 0.05, 0.05, 0.05, 0.88 }
-        OpenQMColorPicker(QuiverMasterDB.customBg, true, ApplyAllHUDThemes)
-    end)
-
-    local borderCb = CreateFrame("CheckButton", nil, customBox, "InterfaceOptionsCheckButtonTemplate")
-    borderCb:SetSize(20, 20)
-    borderCb:SetPoint("LEFT", bgBtn, "RIGHT", 10, 0)
-    borderCb.Text:SetFontObject("GameFontHighlightSmall")
-    borderCb.Text:SetText("Border")
-    borderCb:SetScript("OnClick", function(self)
-        QuiverMasterDB.customBorderOn = self:GetChecked() and true or false
-        QuiverMasterDB.hudTheme = "custom"
-        ApplyAllHUDThemes()
-    end)
-
-    local borderBtn = CreateSmallToolBtn(customBox, 106, "Border Color", true)
-    borderBtn:SetPoint("LEFT", borderCb.Text, "RIGHT", 8, 0)
-    borderBtn:SetScript("OnClick", function()
-        QuiverMasterDB.customBorderOn = true
-        QuiverMasterDB.customBorder = QuiverMasterDB.customBorder or { 0.55, 0.55, 0.55, 0.95 }
-        OpenQMColorPicker(QuiverMasterDB.customBorder, false, ApplyAllHUDThemes)
-    end)
-
-    local styleBtn = CreateSmallToolBtn(customBox, 138, "Style: Solid", false)
-    styleBtn:SetPoint("TOPLEFT", 12, -50)
-    styleBtn:SetScript("OnClick", function()
-        local cur = QuiverMasterDB.customBorderStyle or "solid"
-        local nextKey = BORDER_STYLES[1].key
-        for idx, s in ipairs(BORDER_STYLES) do
-            if s.key == cur then
-                nextKey = BORDER_STYLES[(idx % #BORDER_STYLES) + 1].key
-                break
-            end
-        end
-        QuiverMasterDB.customBorderStyle = nextKey
-        QuiverMasterDB.customBorderOn = true
-        QuiverMasterDB.hudTheme = "custom"
-        ApplyAllHUDThemes()
-    end)
-
-    local sizeBtn = CreateSmallToolBtn(customBox, 94, "Size: 1px", false)
-    sizeBtn:SetPoint("LEFT", styleBtn, "RIGHT", 8, 0)
-    sizeBtn:SetScript("OnClick", function()
-        local cur = QuiverMasterDB.customBorderSize or 1
-        local nextSize = (cur % 3) + 1
-        QuiverMasterDB.customBorderSize = nextSize
-        QuiverMasterDB.customBorderOn = true
-        QuiverMasterDB.hudTheme = "custom"
-        ApplyAllHUDThemes()
-    end)
-
-    local cPreview = CreateFrame("Frame", nil, customBox)
-    cPreview:SetSize(205, 26)
-    cPreview:SetPoint("RIGHT", -12, -4)
-    local cPrevLabel = cPreview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    cPrevLabel:SetPoint("LEFT", 10, 0)
-    cPrevLabel:SetText("Ammo: |cff33ff662617|r |T132382:14:14:0:0:64:64:5:59:5:59|t  |cff666666|||r  |cffffcc00600|r |T132384:14:14:0:0:64:64:5:59:5:59|t")
-
-    function tPanel:Refresh()
-        local active = (QuiverMasterDB and QuiverMasterDB.hudTheme) or "classic"
-        for _, theme in ipairs(HUD_THEMES) do
-            local card = cards[theme.key]
-            if card then
-                if theme.key == active then
-                    ApplyPillVisuals(card, {
-                        bg = { 0.12, 0.11, 0.07, 0.95 },
-                        border = { 1.0, 0.82, 0.0, 1.0 },
-                    })
-                    card.badgeText:SetText("|cffffd100IN USE|r")
-                else
-                    ApplyPillVisuals(card, {
-                        bg = { 0.08, 0.08, 0.09, 0.85 },
-                        border = { 0.30, 0.30, 0.32, 0.90 },
-                    })
-                    card.badgeText:SetText("|cff888888" .. theme.tag .. "|r")
-                end
-            end
-        end
-
-        local bg = (QuiverMasterDB and QuiverMasterDB.customBg) or defaults.customBg
-        local b = (QuiverMasterDB and QuiverMasterDB.customBorder) or defaults.customBorder
-        local borderOn = (QuiverMasterDB and QuiverMasterDB.customBorderOn ~= false)
-        local styleCfg = GetBorderStyleConfig((QuiverMasterDB and QuiverMasterDB.customBorderStyle) or "solid")
-        local bSize = (QuiverMasterDB and QuiverMasterDB.customBorderSize) or 1
-
-        bgBtn.swatch:SetColorTexture(bg[1], bg[2], bg[3], 1)
-        borderBtn.swatch:SetColorTexture(b[1], b[2], b[3], borderOn and 1 or 0.25)
-        borderCb:SetChecked(borderOn)
-        styleBtn.label:SetText("Style: " .. styleCfg.label)
-        sizeBtn.label:SetText(format("Size: %dpx", bSize))
-        ApplyPillVisuals(cPreview, GetThemeConfig("custom"))
-
-        if active == "custom" then
-            ApplyPillVisuals(customBox, {
-                bg = { 0.12, 0.11, 0.07, 0.95 },
-                border = { 1.0, 0.82, 0.0, 1.0 },
-            })
-            cBadge:SetText("|cffffd100IN USE|r")
-        else
-            ApplyPillVisuals(customBox, {
-                bg = { 0.08, 0.08, 0.09, 0.85 },
-                border = { 0.30, 0.30, 0.32, 0.90 },
-            })
-            cBadge:SetText("|cff888888Customize|r")
-        end
-    end
-
-    tPanel:SetScript("OnShow", function(self) self:Refresh() end)
-
+    local function CreateBarSwatch(label, dbKey, palKey)
+        local btn = CreateFrame("Button", nil, tCardFrame, "BackdropTemplate")
+        btn:SetSize(96, 24)
+        btn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+        btn:SetBackdropColor(0.10, 0.11, 0.14, 0.9)
+        btn:SetBackdropBorderColor(0.32, 0.35, 0.42, 1)
+        local sw = btn:CreateTexture(nil, "OVERLAY")
+        sw:SetSize(13, 13)
+        sw:SetPoint("LEFT", 6, 0)
+        sw:SetTexture("Interface\\Buttons\\WHITE8X8")
+local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+fs:SetPoint("LEFT", sw, "RIGHT", 6, 0)
+fs:SetText(label)
+btn:SetScript("OnClick", function() OpenBarColorPicker(dbKey, palKey) end)
+table.insert(swatchUpdaters, function()
+local pal = GetActiveBarPalette()
+sw:SetColorTexture(unpack(pal[palKey]))
+end)
+return btn
+end
+local sBg = CreateBarSwatch("Track BG", "barTrackBg", "trackBg")
+sBg:SetPoint("TOPLEFT", 18, -386)
+local sQ = CreateBarSwatch("Quiver", "barQuiverFill", "quiverFill")
+sQ:SetPoint("TOPLEFT", 122, -386)
+local sO = CreateBarSwatch("Overflow", "barOverflowFill", "overflowFill")
+sO:SetPoint("TOPLEFT", 226, -386)
+local sT = CreateBarSwatch("Slot Ticks", "barTickColor", "tickColor")
+sT:SetPoint("TOPLEFT", 330, -386)
+local sB = CreateBarSwatch("Border", "barTrackBorder", "trackBorder")
+sB:SetPoint("TOPLEFT", 434, -386)
+local borderBtn, borderFs
+borderBtn, borderFs = MakeFlatButton(tCardFrame, 140, 22, "Border: 1px", function()
+local cur = QuiverMasterDB.barBorderSize or 1
+local nxt = (cur == 0 and 1) or (cur == 1 and 2) or 0
+QuiverMasterDB.barBorderSize = nxt
+borderFs:SetText(nxt == 0 and "Border: Off" or ("Border: " .. nxt .. "px"))
+RefreshOptionsTheme()
+end)
+borderBtn:SetPoint("TOPLEFT", 18, -416)
+local ticksBtn, ticksFs
+ticksBtn, ticksFs = MakeFlatButton(tCardFrame, 140, 22, "Slot Ticks: On", function()
+QuiverMasterDB.barShowTicks = not (QuiverMasterDB.barShowTicks ~= false)
+ticksFs:SetText(QuiverMasterDB.barShowTicks and "Slot Ticks: On" or "Slot Ticks: Off")
+RefreshOptionsTheme()
+end)
+ticksBtn:SetPoint("TOPLEFT", 166, -416)
+local heights = { 8, 12, 16, 20 }
+local heightBtn, heightFs
+heightBtn, heightFs = MakeFlatButton(tCardFrame, 140, 22, "Height: 12px", function()
+local cur = QuiverMasterDB.barHeight or 12
+local nxt = 12
+for i, v in ipairs(heights) do
+if v == cur then nxt = heights[(i % #heights) + 1]; break end
+end
+QuiverMasterDB.barHeight = nxt
+heightFs:SetText("Height: " .. nxt .. "px")
+RefreshOptionsTheme()
+end)
+heightBtn:SetPoint("TOPLEFT", 314, -416)
+function tPanel:Refresh()
+local active = (QuiverMasterDB and QuiverMasterDB.hudTheme) or "hunterbis"
+for _, theme in ipairs(HUD_THEMES) do
+local tc = cards[theme.key]
+if tc then
+tc.bg:SetColorTexture(unpack(theme.bg))
+if theme.key == active then
+tc:SetBackdropBorderColor(0.20, 1.00, 0.40, 1.0)
+tc.badgeText:SetText("|cff33ff66IN USE|r")
+else
+local bA = (theme.border[4] or 0) > 0 and theme.border[4] or 0.35
+tc:SetBackdropBorderColor(theme.border[1], theme.border[2], theme.border[3], bA)
+tc.badgeText:SetText("|cff888888" .. theme.tag .. "|r")
+end
+end
+end
+local bSz = (QuiverMasterDB and QuiverMasterDB.barBorderSize) or 1
+borderFs:SetText(bSz == 0 and "Border: Off" or ("Border: " .. bSz .. "px"))
+ticksFs:SetText((QuiverMasterDB and QuiverMasterDB.barShowTicks ~= false) and "Slot Ticks: On" or "Slot Ticks: Off")
+heightFs:SetText("Height: " .. ((QuiverMasterDB and QuiverMasterDB.barHeight) or 12) .. "px")
+RefreshOptionsTheme()
+end
+tPanel:SetScript("OnShow", function(self) self:Refresh() end)
     if Settings and Settings.RegisterCanvasLayoutSubcategory and mainCategory then
         local subCat = Settings.RegisterCanvasLayoutSubcategory(mainCategory, tPanel, tPanel.name)
         Settings.RegisterAddOnCategory(subCat)
@@ -2335,6 +3068,7 @@ QM:RegisterEvent("PLAYER_REGEN_DISABLED")
 QM:RegisterEvent("PLAYER_REGEN_ENABLED")
 QM:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 QM:RegisterEvent("MERCHANT_SHOW")
+QM:RegisterEvent("MERCHANT_CLOSED")
 
 QM:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
@@ -2371,7 +3105,16 @@ QM:SetScript("OnEvent", function(_, event, arg1)
         UpdateTrackingAndHUD()
     elseif event == "MERCHANT_SHOW" then
         ShuffleOverflowToQuiver()
-        C_Timer.After(0.35, RestockAmmoFromVendor)
+        C_Timer.After(0.35, function()
+            if QuiverMasterDB and (QuiverMasterDB.restockQuiverCap or 0) > 0 then
+                RestockAmmoFromVendor()
+            elseif RefreshManualVendorCard then
+                if manualVendorCard then manualVendorCard.preferUpgrade = nil end
+                RefreshManualVendorCard()
+            end
+        end)
+    elseif event == "MERCHANT_CLOSED" then
+        if manualVendorCard then manualVendorCard:Hide() end
     end
 end)
 
