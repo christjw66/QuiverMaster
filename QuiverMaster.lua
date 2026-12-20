@@ -41,7 +41,7 @@ local defaults = {
     hud = true,
     locked = false,
     hudScale = 1.0,
-    hudTheme = "hunterbis",
+    hudTheme = "emerald",
     customBg = { 0.05, 0.05, 0.05, 0.88 },
     customBorderOn = true,
     customBorder = { 0.55, 0.55, 0.55, 0.95 },
@@ -109,8 +109,8 @@ local UpdateTrackingAndHUD
 
 local HUD_THEMES = {
     {
-        key = "hunterbis",
-        name = "HunterBiS",
+        key = "emerald",
+        name = "Emerald Glass",
         tag = "Flat",
         desc = "Dark slate glass framed by emerald green borders and ice-blue accents.",
         bg = { 0.06, 0.07, 0.09, 0.96 },
@@ -225,6 +225,7 @@ local function GetBorderStyleConfig(styleKey)
 end
 
 local function GetThemeConfig(key)
+    if key == "hunterbis" then key = "emerald" end
     if key == "custom" and QuiverMasterDB then
         local bg = QuiverMasterDB.customBg or defaults.customBg
         local b = QuiverMasterDB.customBorder or defaults.customBorder
@@ -1141,19 +1142,16 @@ local function RestockAmmoFromVendor()
             return
         end
 
-        local batch
-        if boughtSoFar == 0 then
-            batch = math.min(remaining, firstBatch)
-        else
-            batch = math.min(remaining, maxBatch)
-        end
+        local isFirst = (boughtSoFar == 0)
+        local batch = isFirst and math.min(remaining, firstBatch) or math.min(remaining, maxBatch)
 
         BuyMerchantItem(bestMerchant.index, batch)
         remaining = remaining - batch
         boughtSoFar = boughtSoFar + batch
 
         if remaining > 0 then
-            C_Timer.After(0.15, BuyNextBatch)
+            local delay = (isFirst and partialTopOff > 0) and 0.35 or 0.15
+            C_Timer.After(delay, BuyNextBatch)
         else
             FinishRestock()
         end
@@ -1398,6 +1396,7 @@ local function BuildManualVendorCard()
         if not target or toBuy <= 0 then return end
 
         local batchSize = target.stackSize or 200
+        local firstBatch = (f.pendingTopOff and f.pendingTopOff > 0) and f.pendingTopOff or batchSize
         local remaining = toBuy
         local bought = 0
         local function StepBuy()
@@ -1410,12 +1409,14 @@ local function BuildManualVendorCard()
                 end)
                 return
             end
-            local b = math.min(remaining, batchSize)
+            local isFirst = (bought == 0)
+            local b = isFirst and math.min(remaining, firstBatch) or math.min(remaining, batchSize)
             BuyMerchantItem(target.index, b)
             remaining = remaining - b
             bought = bought + b
             if remaining > 0 then
-                C_Timer.After(0.15, StepBuy)
+                local delay = (isFirst and f.pendingTopOff and f.pendingTopOff > 0) and 0.35 or 0.15
+                C_Timer.After(delay, StepBuy)
             else
                 print(format("|cff33ff66QuiverMaster:|r Purchased %dx %s.", bought, target.link))
                 C_Timer.After(0.2, function()
@@ -1446,7 +1447,7 @@ RefreshManualVendorCard = function(fromSlider)
     end
 
     BuildManualVendorCard()
-    local theme = GetThemeConfig(QuiverMasterDB.hudTheme or "hunterbis")
+    local theme = GetThemeConfig(QuiverMasterDB.hudTheme or "emerald")
     manualVendorCard:SetBackdropColor(unpack(theme.bg))
     manualVendorCard:SetBackdropBorderColor(theme.border[1], theme.border[2], theme.border[3], math.max(0.45, theme.border[4] or 1))
 
@@ -1531,6 +1532,7 @@ RefreshManualVendorCard = function(fromSlider)
     local topOffRounds = (partialTopOff > 0 and manualVendorCard.topOffCb:GetChecked()) and partialTopOff or 0
     local stackRounds = curStacks * stackCap
     local totalBuyRounds = topOffRounds + stackRounds
+    manualVendorCard.pendingTopOff = topOffRounds
     manualVendorCard.pendingRounds = totalBuyRounds
 
     manualVendorCard.stackVal:SetText(format("%d stack%s (+%d)", curStacks, curStacks == 1 and "" or "s", stackRounds))
@@ -1836,7 +1838,7 @@ local function CreateOptionsPanel()
     local syncCallbacks = {}
 
     local function GetActiveBarPalette()
-        local key = (QuiverMasterDB and QuiverMasterDB.hudTheme) or "hunterbis"
+        local key = (QuiverMasterDB and QuiverMasterDB.hudTheme) or "emerald"
         local base = GetThemeConfig(key)
         return {
             bg           = base.bg,
@@ -1873,9 +1875,8 @@ local function CreateOptionsPanel()
         end
 
         if panel.themeBadge then
-            local tCfg = GetThemeConfig((QuiverMasterDB and QuiverMasterDB.hudTheme) or "hunterbis")
+            local tCfg = GetThemeConfig((QuiverMasterDB and QuiverMasterDB.hudTheme) or "emerald")
             panel.themeBadge:SetText("Theme: " .. (tCfg.name or "Custom"))
-            panel.themeBadge:SetTextColor(unpack(pal.accent))
         end
 
         for _, item in ipairs(themedWidgets) do
@@ -2486,13 +2487,25 @@ local function CreateOptionsPanel()
     end)
     openThemesBtn:SetPoint("TOPRIGHT", -16, -12)
 
+    local lockHudBtn, lockHudFs
+    lockHudBtn, lockHudFs = MakeFlatButton(card, 96, 22, "HUD: Unlocked", function()
+        QuiverMasterDB.locked = not QuiverMasterDB.locked
+        if panel.UpdateLockButton then panel:UpdateLockButton() end
+    end)
+    lockHudBtn:SetPoint("RIGHT", openThemesBtn, "LEFT", -8, 0)
+
+    function panel:UpdateLockButton()
+        if not QuiverMasterDB then return end
+        lockHudFs:SetText(QuiverMasterDB.locked and "|cffffcc00HUD: Locked|r" or "HUD: Unlocked")
+    end
+
     -- ScrollFrame inside the themed card so all controls have generous breathing room
     local scrollFrame = CreateFrame("ScrollFrame", nil, card, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 14, -42)
     scrollFrame:SetPoint("BOTTOMRIGHT", -30, 12)
 
     local content = CreateFrame("Frame", nil, scrollFrame)
-    content:SetSize(540, 560)
+    content:SetSize(540, 520)
     scrollFrame:SetScrollChild(content)
     scrollFrame:SetScript("OnSizeChanged", function(self)
         content:SetWidth(self:GetWidth())
@@ -2562,13 +2575,12 @@ local function CreateOptionsPanel()
     local cbGrid = CreateFrame("Frame", nil, content)
     cbGrid:SetPoint("TOPLEFT", cbHeader, "BOTTOMLEFT", 0, -4)
     cbGrid:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
-    cbGrid:SetHeight(72)
+    cbGrid:SetHeight(48)
 
     local checkControls = {}
     local checkDefs = {
         { key = "enabled",     label = "Enable QuiverMaster",           col = 0, row = 0, onChange = function() UpdateTrackingAndHUD() end },
         { key = "hud",         label = "Show Ammo HUD",                 col = 0, row = 1, onChange = function() UpdateTrackingAndHUD() end },
-        { key = "locked",      label = "Lock HUD Position",             col = 0, row = 2 },
         { key = "autoEquip",   label = "Better Ammo HUD Alert",         col = 1, row = 0, onChange = function() UpdateTrackingAndHUD() end },
         { key = "autoShuffle", label = "Auto-Shuffle Overflow to Quiver", col = 1, row = 1, onChange = function(v) if v then QueueShuffle() end end },
     }
@@ -2604,36 +2616,27 @@ local function CreateOptionsPanel()
         local sRow = CreateThemedSliderRow(content, labelStr, thresholdKey, minVal, maxVal, step, function(v)
             return v == 0 and "0 (Off)" or tostring(v)
         end, function() if refreshRow then refreshRow() end end)
-        sRow:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+        sRow:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
         sRow:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
 
         local sub = CreateFrame("Frame", nil, content)
-        sub:SetPoint("TOPLEFT", sRow, "BOTTOMLEFT", 12, -2)
-        sub:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
-        sub:SetHeight(20)
+        sub:SetPoint("TOPLEFT", sRow, "BOTTOMLEFT", 0, -2)
+        sub:SetPoint("TOPRIGHT", sRow, "TOPRIGHT", 0, -2)
+        sub:SetHeight(22)
 
         local chatCb = CreateFrame("CheckButton", nil, sub, "InterfaceOptionsCheckButtonTemplate")
-        chatCb:SetScale(0.82)
-        chatCb:SetPoint("LEFT", 0, 0)
+        chatCb:SetScale(0.84)
+        chatCb:SetPoint("LEFT", 12 / 0.84, 0)
         chatCb.Text:SetText("Chat")
         chatCb:SetScript("OnClick", function(self) QuiverMasterDB[prefix .. "Chat"] = self:GetChecked() and true or false end)
 
         local scrCb = CreateFrame("CheckButton", nil, sub, "InterfaceOptionsCheckButtonTemplate")
-        scrCb:SetScale(0.82)
-        scrCb:SetPoint("LEFT", 95, 0)
+        scrCb:SetScale(0.84)
+        scrCb:SetPoint("LEFT", 105 / 0.84, 0)
         scrCb.Text:SetText("Center Screen")
         scrCb:SetScript("OnClick", function(self) QuiverMasterDB[prefix .. "Screen"] = self:GetChecked() and true or false end)
 
-        local sndBtn, sndFs = MakeFlatButton(sub, 126, 18, "Sound", function(self)
-            local cur = QuiverMasterDB[prefix .. "Sound"] or defaultSound
-            OpenSoundMenu(self, cur, function(picked)
-                QuiverMasterDB[prefix .. "Sound"] = picked
-                if refreshRow then refreshRow() end
-            end)
-        end)
-        sndBtn:SetPoint("RIGHT", -52, 0)
-
-        local tstBtn = MakeFlatButton(sub, 46, 18, "Test", function()
+        local tstBtn = MakeFlatButton(sub, 54, 20, "Test", function()
             resetFlag()
             if prefix == "critical" then
                 RaidNotice_AddMessage(RaidWarningFrame, "ALMOST OUT! (Test Alert)", ChatTypeInfo["RAID_WARNING"])
@@ -2645,6 +2648,15 @@ local function CreateOptionsPanel()
             PlayAlertSound(QuiverMasterDB[prefix .. "Sound"] or defaultSound)
         end)
         tstBtn:SetPoint("RIGHT", 0, 0)
+
+        local sndBtn, sndFs = MakeFlatButton(sub, 134, 20, "Sound", function(self)
+            local cur = QuiverMasterDB[prefix .. "Sound"] or defaultSound
+            OpenSoundMenu(self, cur, function(picked)
+                QuiverMasterDB[prefix .. "Sound"] = picked
+                if refreshRow then refreshRow() end
+            end)
+        end)
+        sndBtn:SetPoint("RIGHT", tstBtn, "LEFT", -6, 0)
 
         refreshRow = function()
             local isOn = ((QuiverMasterDB[thresholdKey] or 0) > 0)
@@ -2661,9 +2673,11 @@ local function CreateOptionsPanel()
     local lowSub  = BuildAlertTier(warnSub, "Low Ammo Warning Threshold", "low", "lowAt", 0, 800, 25, "raid", function() warned200 = false end)
     local critSub = BuildAlertTier(lowSub, "Critical Ammo Threshold", "critical", "criticalAt", 0, 400, 10, "raid", function() warned50 = false end)
 
+    local div3 = AddDivider(critSub, -10)
+
     -- Boss Lesser-Ammo Alert & Sound Selector grouped cleanly at the very bottom
     local bossRow = CreateFrame("Frame", nil, content)
-    bossRow:SetPoint("TOPLEFT", critSub, "BOTTOMLEFT", 0, -10)
+    bossRow:SetPoint("TOPLEFT", div3, "BOTTOMLEFT", 0, -10)
     bossRow:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, 0)
     bossRow:SetHeight(24)
 
@@ -2675,26 +2689,17 @@ local function CreateOptionsPanel()
 
     local raidCb = CreateFrame("CheckButton", nil, bossRow, "InterfaceOptionsCheckButtonTemplate")
     raidCb:SetScale(0.84)
-    raidCb:SetPoint("LEFT", 215, 0)
+    raidCb:SetPoint("LEFT", 215 / 0.84, 0)
     raidCb.Text:SetText("Raid")
     checkControls.bossAlertRaid = raidCb
 
     local dungCb = CreateFrame("CheckButton", nil, bossRow, "InterfaceOptionsCheckButtonTemplate")
     dungCb:SetScale(0.84)
-    dungCb:SetPoint("LEFT", 278, 0)
+    dungCb:SetPoint("LEFT", 280 / 0.84, 0)
     dungCb.Text:SetText("Dungeon")
     checkControls.bossAlertDungeon = dungCb
 
-    local bossSoundBtn, bossSoundFs = MakeFlatButton(bossRow, 126, 20, "Ready Check", function(self)
-        local cur = (QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready"
-        OpenSoundMenu(self, cur, function(picked)
-            QuiverMasterDB.bossAmmoSound = picked
-            if panel.UpdateBossSubControls then panel:UpdateBossSubControls() end
-        end)
-    end)
-    bossSoundBtn:SetPoint("RIGHT", -52, 0)
-
-    local bossTestBtn = MakeFlatButton(bossRow, 46, 20, "Test", function()
+    local bossTestBtn = MakeFlatButton(bossRow, 54, 20, "Test", function()
         PlayAlertSound((QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready")
         bossTestUntil = GetTime() + 5
         UpdateTrackingAndHUD()
@@ -2703,6 +2708,15 @@ local function CreateOptionsPanel()
         end)
     end)
     bossTestBtn:SetPoint("RIGHT", 0, 0)
+
+    local bossSoundBtn, bossSoundFs = MakeFlatButton(bossRow, 134, 20, "Ready Check", function(self)
+        local cur = (QuiverMasterDB and QuiverMasterDB.bossAmmoSound) or "ready"
+        OpenSoundMenu(self, cur, function(picked)
+            QuiverMasterDB.bossAmmoSound = picked
+            if panel.UpdateBossSubControls then panel:UpdateBossSubControls() end
+        end)
+    end)
+    bossSoundBtn:SetPoint("RIGHT", bossTestBtn, "LEFT", -6, 0)
 
     function panel:UpdateBossSubControls()
         local active = QuiverMasterDB and QuiverMasterDB.bossAmmoAlert and true or false
@@ -2748,6 +2762,7 @@ local function CreateOptionsPanel()
         end
         for _, fn in ipairs(sliderSyncers) do fn() end
         for _, fn in ipairs(tierRefreshers) do fn() end
+        if self.UpdateLockButton then self:UpdateLockButton() end
         self:UpdateBossSubControls()
         NotifySync()
         RefreshOptionsTheme()
@@ -2951,7 +2966,7 @@ RefreshOptionsTheme()
 end)
 heightBtn:SetPoint("TOPLEFT", 314, -416)
 function tPanel:Refresh()
-local active = (QuiverMasterDB and QuiverMasterDB.hudTheme) or "hunterbis"
+local active = (QuiverMasterDB and QuiverMasterDB.hudTheme) or "emerald"
 for _, theme in ipairs(HUD_THEMES) do
 local tc = cards[theme.key]
 if tc then
@@ -3137,6 +3152,7 @@ SlashCmdList["QUIVERMASTER"] = function(msg)
         end
     elseif msg == "lock" then
         QuiverMasterDB.locked = not QuiverMasterDB.locked
+        if optionsPanel and optionsPanel.UpdateLockButton then optionsPanel:UpdateLockButton() end
         print("|cff33ff66QuiverMaster:|r HUD " .. (QuiverMasterDB.locked and "locked." or "unlocked (drag to move)."))
     elseif msg == "hud" then
         QuiverMasterDB.hud = not QuiverMasterDB.hud
