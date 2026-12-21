@@ -1,3 +1,5 @@
+![QuiverMaster UI Showcase](https://githubusercontent.com<YOUR_GITHUB_USER>/QuiverMaster/main/assets/banner.png)
+
 # QuiverMaster
 
 **QuiverMaster** is a lightweight, modern Hunter ammo tracker, automated quiver organizer, and smart vendor restocker built for World of Warcraft Classic Era / 1.15+ / 1.60+ clients.

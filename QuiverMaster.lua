@@ -97,6 +97,8 @@ local lastEquipTime = 0
 local shufflePending = false
 local lastAlertKey = nil
 local bossTestUntil = 0
+local countTestUntil = 0
+local countTestKind = nil
 local warned400 = false
 local warned200 = false
 local warned50 = false
@@ -860,10 +862,11 @@ end
 
 UpdateTrackingAndHUD = function()
     if not hudFrame then return end
-    local isTestingBoss = (GetTime() < bossTestUntil)
-    hudFrame:SetFrameStrata(isTestingBoss and "DIALOG" or "MEDIUM")
+    local nowTime = GetTime()
+    local isTestingAny = (nowTime < bossTestUntil) or (nowTime < countTestUntil)
+    hudFrame:SetFrameStrata(isTestingAny and "DIALOG" or "MEDIUM")
 
-    if not isTestingBoss and not (QuiverMasterDB and QuiverMasterDB.enabled and QuiverMasterDB.hud) then
+    if not isTestingAny and not (QuiverMasterDB and QuiverMasterDB.enabled and QuiverMasterDB.hud) then
         hudFrame:Hide()
         return
     end
@@ -953,30 +956,78 @@ UpdateTrackingAndHUD = function()
         hudFrame.alertBar:SetEnabled(not inCombat)
     end
 
-    -- Upward-growing alert pill anchored directly above the compact 1-line HUD
+    -- Upward-growing alert pill centered directly above the HUD and matched to HUD width
     if hudFrame.alertBar then
-        if hint then
-            hudFrame.alertBar.text:SetText(hint.text)
-            hudFrame.alertBar:SetWidth(math.max(hudWidth, hudFrame.alertBar.text:GetStringWidth() + 20))
-            if hint.kind == "empty" or hint.kind == "boss_combat" then
+        local activeBanner = hint
+        if not activeBanner then
+            local warnAt = QuiverMasterDB.warnAt or 400
+            local lowAt = QuiverMasterDB.lowAt or 200
+            local criticalAt = QuiverMasterDB.criticalAt or 50
+            local timeNote = (timeStr ~= "--") and format(" (~%s)", timeStr) or ""
+            local isCountTest = (GetTime() < countTestUntil)
+
+            if (isCountTest and countTestKind == "critical") or (not isCountTest and total > 0 and criticalAt > 0 and total <= criticalAt) then
+                local showCount = isCountTest and criticalAt or total
+                activeBanner = {
+                    kind = "count_crit",
+                    isCount = true,
+                    text = format("|cffff2222CRITICAL AMMO: %d left%s!|r\nRestock soon!", showCount, timeNote),
+                }
+            elseif (isCountTest and countTestKind == "low") or (not isCountTest and total > 0 and lowAt > 0 and total <= lowAt) then
+                local showCount = isCountTest and lowAt or total
+                activeBanner = {
+                    kind = "count_low",
+                    isCount = true,
+                    text = format("|cffff6600Low Ammo: %d left%s|r\nRestock at next vendor", showCount, timeNote),
+                }
+            elseif (isCountTest and countTestKind == "warn") or (not isCountTest and total > 0 and warnAt > 0 and total <= warnAt) then
+                local showCount = isCountTest and warnAt or total
+                activeBanner = {
+                    kind = "count_warn",
+                    isCount = true,
+                    text = format("|cffffcc00Ammo Reminder: %d left%s|r", showCount, timeNote),
+                }
+            end
+        end
+
+        if activeBanner then
+            local bannerText = activeBanner.text
+            if activeBanner.kind == "boss" then
+                local targetName = (activeBanner.target and activeBanner.target.plainName) or "Boss Ammo"
+                local prefix = activeBanner.isTest and "|cffffaa00Boss (Test):|r" or "|cffffaa00Boss:|r"
+                bannerText = format("%s Lesser ammo!\nSwap -> %s", prefix, targetName)
+            elseif activeBanner.kind == "boss_combat" then
+                local targetName = (activeBanner.target and activeBanner.target.plainName) or "Boss Ammo"
+                bannerText = format("|cffff4444Boss Fight:|r Lesser ammo!\nFeign Death -> %s", targetName)
+            end
+
+            local targetWidth = math.max(hudWidth, 195)
+            hudFrame.alertBar.isCountAlert = activeBanner.isCount and true or false
+            hudFrame.alertBar:SetWidth(targetWidth)
+            hudFrame.alertBar.text:SetWidth(targetWidth - 16)
+            hudFrame.alertBar.text:SetText(bannerText)
+            hudFrame.alertBar:SetHeight(math.max(22, hudFrame.alertBar.text:GetStringHeight() + 10))
+
+            if activeBanner.kind == "empty" or activeBanner.kind == "boss_combat" or activeBanner.kind == "count_crit" then
                 SetPillBorderColor(hudFrame.alertBar, 1.0, 0.25, 0.25, 0.95)
-            elseif hint.kind == "boss" then
+            elseif activeBanner.kind == "boss" or activeBanner.kind == "count_low" then
                 SetPillBorderColor(hudFrame.alertBar, 1.0, 0.68, 0.1, 0.95)
             else
                 SetPillBorderColor(hudFrame.alertBar, 0.95, 0.82, 0.2, 0.95)
             end
             hudFrame.alertBar:Show()
 
-            local baseKind = (hint.kind == "boss_combat") and "boss" or hint.kind
-            local targetId = (hint.target and hint.target.id) or "test"
+            local baseKind = (activeBanner.kind == "boss_combat") and "boss" or activeBanner.kind
+            local targetId = (activeBanner.target and activeBanner.target.id) or "test"
             local alertKey = baseKind .. ":" .. tostring(targetId)
             if lastAlertKey ~= alertKey then
                 lastAlertKey = alertKey
-                if baseKind == "boss" and not InCombat() and not hint.isTest then
+                if baseKind == "boss" and not InCombat() and not activeBanner.isTest then
                     PlayAlertSound(QuiverMasterDB.bossAmmoSound or "ready")
                 end
             end
         else
+            hudFrame.alertBar.isCountAlert = false
             hudFrame.alertBar:Hide()
             if not InCombat() then
                 lastAlertKey = nil
@@ -1695,21 +1746,32 @@ local function CreateHUD()
     ApplyHUDSettings()
 
     local alertBar = CreateFrame("Button", "QuiverMasterHUDAlertBar", hudFrame)
-    alertBar:SetHeight(20)
-    alertBar:SetPoint("BOTTOMLEFT", hudFrame, "TOPLEFT", 0, 2)
+    alertBar:SetHeight(28)
+    alertBar:SetPoint("BOTTOM", hudFrame, "TOP", 0, 3)
     ApplyHUDStyle(alertBar, 1.0, 0.68, 0.1, 0.95)
     alertBar:RegisterForClicks("LeftButtonUp")
     alertBar:SetScript("OnClick", function()
-        QuiverMaster_CycleAmmo()
+        if alertBar.isCountAlert then
+            countTestUntil = 0
+            alertBar.dismissedTotal = lastTotal
+            alertBar:Hide()
+        else
+            QuiverMaster_CycleAmmo()
+        end
     end)
     alertBar:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Ammo Swap Reminder", 1, 0.82, 0)
-        if InCombat() then
-            GameTooltip:AddLine("Locked in combat (Feign Death to swap).", 1.0, 0.30, 0.30)
+        if self.isCountAlert then
+            GameTooltip:AddLine("Ammo Threshold Alert", 1, 0.82, 0)
+            GameTooltip:AddLine("Click to dismiss until ammo drops further.", 0.7, 0.7, 0.7)
         else
-            GameTooltip:AddLine("Click here or the HUD icon to equip recommended ammo.", 0.3, 0.9, 0.5)
-            GameTooltip:AddLine("Ignore if intentionally saving Boss ammo.", 0.7, 0.7, 0.7)
+            GameTooltip:AddLine("Ammo Swap Reminder", 1, 0.82, 0)
+            if InCombat() then
+                GameTooltip:AddLine("Locked in combat (Feign Death to swap).", 1.0, 0.30, 0.30)
+            else
+                GameTooltip:AddLine("Click here or the HUD icon to equip recommended ammo.", 0.3, 0.9, 0.5)
+                GameTooltip:AddLine("Ignore if intentionally saving Boss ammo.", 0.7, 0.7, 0.7)
+            end
         end
         GameTooltip:Show()
     end)
@@ -1717,6 +1779,8 @@ local function CreateHUD()
 
     alertBar.text = alertBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     alertBar.text:SetPoint("CENTER", 0, 0)
+    alertBar.text:SetJustifyH("CENTER")
+    alertBar.text:SetWordWrap(true)
     alertBar:Hide()
     hudFrame.alertBar = alertBar
 
@@ -2638,6 +2702,12 @@ local function CreateOptionsPanel()
 
         local tstBtn = MakeFlatButton(sub, 54, 20, "Test", function()
             resetFlag()
+            countTestKind = prefix
+            countTestUntil = GetTime() + 5
+            UpdateTrackingAndHUD()
+            C_Timer.After(5.05, function()
+                if GetTime() >= countTestUntil then UpdateTrackingAndHUD() end
+            end)
             if prefix == "critical" then
                 RaidNotice_AddMessage(RaidWarningFrame, "ALMOST OUT! (Test Alert)", ChatTypeInfo["RAID_WARNING"])
             elseif prefix == "low" then

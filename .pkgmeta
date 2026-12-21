@@ -1,0 +1,5 @@
+package-as: QuiverMaster
+ignore:
+  - assets
+  - README.md
+  - CHANGELOG.md
