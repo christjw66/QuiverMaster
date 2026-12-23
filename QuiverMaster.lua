@@ -1305,7 +1305,7 @@ local RefreshManualVendorCard
 local function BuildManualVendorCard()
     if manualVendorCard then return end
     local f = CreateFrame("Frame", "QuiverMasterManualVendorCard", UIParent, "BackdropTemplate")
-    f:SetWidth(352)
+    f:SetWidth(376)
     f:SetHeight(178)
     f:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -1333,14 +1333,8 @@ local function BuildManualVendorCard()
     local closeFs = closeBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     closeFs:SetPoint("CENTER")
     closeFs:SetText("x")
-    closeBtn:SetScript("OnClick", function()
+     closeBtn:SetScript("OnClick", function()
         f:Hide()
-        local hbisVendor = _G["HunterBiSVendorCard"]
-        if hbisVendor and hbisVendor:IsShown() then
-            hbisVendor:ClearAllPoints()
-            hbisVendor:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 6, -2)
-            hbisVendor:SetPoint("BOTTOMLEFT", MerchantFrame, "BOTTOMRIGHT", 6, 0)
-        end
     end)
 
     f.upgradeBanner = CreateFrame("Frame", nil, f, "BackdropTemplate")
@@ -1382,20 +1376,13 @@ local function BuildManualVendorCard()
     f.ammoStock = f.ammoRow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.ammoStock:SetPoint("LEFT", f.ammoIcon, "RIGHT", 8, -6)
 
-    f.topOffCb = CreateFrame("CheckButton", nil, f, "InterfaceOptionsCheckButtonTemplate")
-    f.topOffCb:SetScale(0.88)
-    f.topOffCb:SetPoint("TOPLEFT", f.ammoRow, "BOTTOMLEFT", -2, -4)
-    f.topOffCb:SetChecked(true)
-    f.topOffCb:SetScript("OnClick", function()
-        if RefreshManualVendorCard then RefreshManualVendorCard() end
-    end)
-
     f.stackLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.stackLabel:SetPoint("TOPLEFT", f.ammoRow, "BOTTOMLEFT", 0, -30)
+
+    f.stackLabel:SetPoint("TOPLEFT", f.ammoRow, "BOTTOMLEFT", 0, -10)
     f.stackLabel:SetText("Full Stacks (x200):")
 
     f.stackVal = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.stackVal:SetPoint("TOPRIGHT", f.ammoRow, "BOTTOMRIGHT", 0, -30)
+    f.stackVal:SetPoint("TOPRIGHT", f.ammoRow, "BOTTOMRIGHT", 0, -10)
 
     f.stackSlider = CreateFrame("Slider", nil, f)
     f.stackSlider:SetPoint("TOPLEFT", f.stackLabel, "BOTTOMLEFT", 2, -6)
@@ -1419,9 +1406,22 @@ local function BuildManualVendorCard()
 
     local sFill = f.stackSlider:CreateTexture(nil, "ARTWORK")
     sFill:SetPoint("LEFT", sTrack, "LEFT", 0, 0)
-    sFill:SetPoint("RIGHT", sThumb, "CENTER", 0, 0)
     sFill:SetHeight(5)
     sFill:SetColorTexture(0.20, 0.85, 0.48, 1.0)
+    f.sFill = sFill
+
+    local sOverflowFill = f.stackSlider:CreateTexture(nil, "ARTWORK")
+    sOverflowFill:SetHeight(5)
+    sOverflowFill:SetColorTexture(0.36, 0.78, 1.00, 1.0)
+    f.sOverflowFill = sOverflowFill
+
+    f.quiverFullTick = f.stackSlider:CreateTexture(nil, "OVERLAY")
+    f.quiverFullTick:SetSize(2, 14)
+    f.quiverFullTick:SetColorTexture(1.0, 0.22, 0.22, 0.95)
+
+    f.quiverFullText = f.stackSlider:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.quiverFullText:SetPoint("TOP", f.quiverFullTick, "BOTTOM", 0, -2)
+    f.quiverFullText:SetText("|cffff4444Q Full|r")
 
     f.stackSlider:SetScript("OnValueChanged", function(_, val)
         f.selectedStacks = math.floor(val + 0.5)
@@ -1429,11 +1429,20 @@ local function BuildManualVendorCard()
     end)
 
     f.costText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.costText:SetPoint("BOTTOMLEFT", 10, 11)
+    f.costText:SetPoint("BOTTOMLEFT", 10, 14)
 
     f.buyBtn = CreateFrame("Button", nil, f, "BackdropTemplate")
-    f.buyBtn:SetSize(134, 24)
+    f.buyBtn:SetSize(128, 24)
     f.buyBtn:SetPoint("BOTTOMRIGHT", -10, 8)
+
+    f.topOffCb = CreateFrame("CheckButton", nil, f, "InterfaceOptionsCheckButtonTemplate")
+    f.topOffCb:SetScale(0.82)
+    f.topOffCb:SetPoint("RIGHT", f.buyBtn, "LEFT", -76 / 0.82, 0)
+    f.topOffCb:SetChecked(true)
+    f.topOffCb:SetScript("OnClick", function()
+        if RefreshManualVendorCard then RefreshManualVendorCard() end
+    end)
+
     f.buyBtn:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
     f.buyBtn:SetBackdropColor(0.08, 0.18, 0.11, 0.98)
     f.buyBtn:SetBackdropBorderColor(0.20, 0.85, 0.48, 1.0)
@@ -1479,6 +1488,11 @@ local function BuildManualVendorCard()
     end)
 
     manualVendorCard = f
+    if VendorCardEngine and VendorCardEngine.RegisterPanel then
+        VendorCardEngine:RegisterPanel("QuiverMaster", f, 10)
+    else
+        f:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 6, -2)
+    end
 end
 
 RefreshManualVendorCard = function(fromSlider)
@@ -1502,14 +1516,9 @@ RefreshManualVendorCard = function(fromSlider)
     manualVendorCard:SetBackdropColor(unpack(theme.bg))
     manualVendorCard:SetBackdropBorderColor(theme.border[1], theme.border[2], theme.border[3], math.max(0.45, theme.border[4] or 1))
 
-    manualVendorCard:ClearAllPoints()
-    manualVendorCard:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 6, -2)
-
-    local hbisVendor = _G["HunterBiSVendorCard"]
-    if hbisVendor and hbisVendor:IsShown() then
-        hbisVendor:ClearAllPoints()
-        hbisVendor:SetPoint("TOPLEFT", manualVendorCard, "BOTTOMLEFT", 0, -6)
-        hbisVendor:SetPoint("BOTTOMLEFT", MerchantFrame, "BOTTOMRIGHT", 6, 0)
+    if not (VendorCardEngine and VendorCardEngine.RegisterPanel) then
+        manualVendorCard:ClearAllPoints()
+        manualVendorCard:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 6, -2)
     end
 
     if not fromSlider and upgradeAmmo and manualVendorCard.preferUpgrade == nil then
@@ -1527,22 +1536,25 @@ RefreshManualVendorCard = function(fromSlider)
             manualVendorCard.preferUpgrade = not manualVendorCard.preferUpgrade
             RefreshManualVendorCard()
         end)
-        manualVendorCard.ammoRow:ClearAllPoints()
+              manualVendorCard.ammoRow:ClearAllPoints()
         manualVendorCard.ammoRow:SetPoint("TOPLEFT", 10, -60)
         manualVendorCard.ammoRow:SetPoint("TOPRIGHT", -10, -60)
-        manualVendorCard:SetHeight(184)
+        manualVendorCard:SetHeight(172)
     else
         manualVendorCard.upgradeBanner:Hide()
         manualVendorCard.ammoRow:ClearAllPoints()
         manualVendorCard.ammoRow:SetPoint("TOPLEFT", 10, -30)
         manualVendorCard.ammoRow:SetPoint("TOPRIGHT", -10, -30)
-        manualVendorCard:SetHeight(154)
+        manualVendorCard:SetHeight(142)
     end
 
     local kind = GetWeaponAmmoKind()
     local stackCap = chosen.stackSize or 200
     local ownedChosen, partialTopOff = 0, 0
+    local quiverHasPartial = false
+
     for bag = 0, (NUM_BAG_SLOTS or 4) do
+        local isQuiver = IsQuiverBag(bag, kind)
         for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             if info and info.itemID == chosen.id then
@@ -1550,6 +1562,7 @@ RefreshManualVendorCard = function(fromSlider)
                 ownedChosen = ownedChosen + c
                 if partialTopOff == 0 and c > 0 and c < stackCap then
                     partialTopOff = stackCap - c
+                    quiverHasPartial = isQuiver
                 end
             end
         end
@@ -1570,21 +1583,61 @@ RefreshManualVendorCard = function(fromSlider)
     manualVendorCard.ammoStock:SetText(format("|cff8b929eOwned:|r |cffffffff%d|r  |cff6c727d/|r  |cff8b929eFree Slots:|r |cff33ff66%d|r", ownedChosen, totalFreeSlots))
 
     if partialTopOff > 0 then
-        manualVendorCard.topOffCb.Text:SetText(format("Top off partial stack (+%d rounds)", partialTopOff))
+        manualVendorCard.topOffCb.Text:SetText(format("Top off (+%d)", partialTopOff))
         manualVendorCard.topOffCb:Enable()
         manualVendorCard.topOffCb:SetAlpha(1.0)
     else
-        manualVendorCard.topOffCb.Text:SetText("Top off partial stack (All stacks full)")
+        manualVendorCard.topOffCb.Text:SetText("Top off (Full)")
         manualVendorCard.topOffCb:SetChecked(false)
         manualVendorCard.topOffCb:Disable()
         manualVendorCard.topOffCb:SetAlpha(0.45)
     end
 
-    local topOffRounds = (partialTopOff > 0 and manualVendorCard.topOffCb:GetChecked()) and partialTopOff or 0
+    local isTopOffChecked = (partialTopOff > 0 and manualVendorCard.topOffCb:GetChecked())
+    local topOffRounds = isTopOffChecked and partialTopOff or 0
     local stackRounds = curStacks * stackCap
     local totalBuyRounds = topOffRounds + stackRounds
     manualVendorCard.pendingTopOff = topOffRounds
     manualVendorCard.pendingRounds = totalBuyRounds
+
+    local stacksToFillQuiver = freeQ
+    if quiverHasPartial and not isTopOffChecked and stacksToFillQuiver > 0 then
+        stacksToFillQuiver = stacksToFillQuiver + 1
+    end
+
+    local sliderW = manualVendorCard.stackSlider:GetWidth()
+    if not sliderW or sliderW <= 0 then sliderW = 352 end
+
+    local qStacks = math.min(curStacks, stacksToFillQuiver)
+    local oStacks = math.max(0, curStacks - stacksToFillQuiver)
+
+    if maxStacks > 0 and qStacks > 0 then
+        manualVendorCard.sFill:SetWidth(sliderW * (qStacks / maxStacks))
+        manualVendorCard.sFill:Show()
+    else
+        manualVendorCard.sFill:Hide()
+    end
+
+    if maxStacks > 0 and oStacks > 0 then
+        local qEndX = sliderW * (qStacks / maxStacks)
+        manualVendorCard.sOverflowFill:ClearAllPoints()
+        manualVendorCard.sOverflowFill:SetPoint("LEFT", manualVendorCard.stackSlider, "LEFT", qEndX, 0)
+        manualVendorCard.sOverflowFill:SetWidth(sliderW * (oStacks / maxStacks))
+        manualVendorCard.sOverflowFill:Show()
+    else
+        manualVendorCard.sOverflowFill:Hide()
+    end
+
+    if maxStacks > 0 and stacksToFillQuiver > 0 and stacksToFillQuiver <= maxStacks then
+        local pct = stacksToFillQuiver / maxStacks
+        manualVendorCard.quiverFullTick:ClearAllPoints()
+        manualVendorCard.quiverFullTick:SetPoint("CENTER", manualVendorCard.stackSlider, "LEFT", sliderW * pct, 0)
+        manualVendorCard.quiverFullTick:Show()
+        manualVendorCard.quiverFullText:Show()
+    else
+        manualVendorCard.quiverFullTick:Hide()
+        manualVendorCard.quiverFullText:Hide()
+    end
 
     manualVendorCard.stackVal:SetText(format("%d stack%s (+%d)", curStacks, curStacks == 1 and "" or "s", stackRounds))
 

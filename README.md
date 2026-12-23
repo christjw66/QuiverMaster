@@ -1,4 +1,4 @@
-![QuiverMaster UI Showcase](https://githubusercontent.com<YOUR_GITHUB_USER>/QuiverMaster/main/assets/banner.png)
+![QuiverMaster UI Showcase](https://githubusercontent.com)
 
 # QuiverMaster
 
@@ -29,10 +29,10 @@
 
 ### 3. Auto-Shuffle & Threshold Alerts
 * **Auto-Shuffle Overflow to Quiver:** Automatically consolidates partial ammo stacks and moves overflow ammo from main bags into open quiver/ammo pouch slots out of combat.
-* **Three-Tier Low Ammo Alerts:** Customizable **Reminder**, **Low**, and **Critical** thresholds with independent Chat, Center-Screen Raid Warning, and Sound alerts.
+* **Three-Tier Low Ammo Alerts:** Customizable **Reminder**, **Low**, and **Critical** thresholds with independent HUD Banner, Chat, Center-Screen Raid Warning, and Sound alerts.
 
 ### 4. Themes & Bar Customization (`/qm themes`)
-* **8 Built-In Themes:** `HunterBiS`, `Classic`, `Black Modern`, `Slate`, `Hunter Green`, `Quiver Leather`, `Arcane Sentinel`, and `Borderless`.
+* **8 Built-In Themes:** `Emerald Glass`, `Classic`, `Black Modern`, `Slate`, `Hunter Green`, `Quiver Leather`, `Arcane Sentinel`, and `Borderless`.
 * **Live Bar Customizer:** Customize Track BG, Quiver Fill, Overflow Fill, Slot Ticks, and Border colors with opacity, plus toggle border thickness (`Off`, `1px`, `2px`), slot tick dividers, and bar height (`8px`–`20px`).
 
 ---
