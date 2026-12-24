@@ -1,5 +1,3 @@
-![QuiverMaster UI Showcase](https://githubusercontent.com)
-
 # QuiverMaster
 
 **QuiverMaster** is a lightweight, modern Hunter ammo tracker, automated quiver organizer, and smart vendor restocker built for World of Warcraft Classic Era / 1.15+ / 1.60+ clients.
@@ -24,6 +22,7 @@
 * **Manual Vendor Restock Card (`0+0` Mode):**
   * Setting the target to `0` (`Manual Card (0+0)`) disables auto-buying and opens a compact restock card docked beside the merchant window whenever you talk to an ammo vendor.
   * **Leveling Upgrade Banner:** Automatically highlights when a vendor sells higher-level arrows/bullets than what you currently have equipped.
+  * **Low-Tier Vendor Protection:** Automatically aborts auto-buying if a vendor only sells arrows/bullets below your character's level tier, popping up the Manual Restock Card with a warning banner and two-click confirmation instead.
   * **Top Off Partial Stack + Stack Slider:** Rounds partial stacks up to `200` and lets you select exact full stacks (`0–20`) with live gold/silver/copper cost before clicking **Buy**.
 * **Gold Reserve Protection:** Protects a configurable gold floor (`0g` to `5g`) from being spent on automatic restocks.
 

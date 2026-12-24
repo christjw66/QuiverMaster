@@ -1036,6 +1036,21 @@ UpdateTrackingAndHUD = function()
     end
 end
 
+local manualVendorCard
+local RefreshManualVendorCard
+
+local function GetExpectedVendorAmmoMinLevel()
+    local lvl = UnitLevel("player") or 1
+    if lvl >= 40 then
+        return 40
+    elseif lvl >= 25 then
+        return 25
+    elseif lvl >= 10 then
+        return 10
+    end
+    return 1
+end
+
 local function RestockAmmoFromVendor()
     if not (QuiverMasterDB and QuiverMasterDB.enabled and (QuiverMasterDB.restockQuiverCap or 0) > 0) then return end
     local kind = GetWeaponAmmoKind()
@@ -1088,6 +1103,7 @@ local function RestockAmmoFromVendor()
                             price = price,
                             stackSize = stackSize,
                             itemLevel = itemLevel,
+                            minLevel = minLevel or 1,
                         }
                     end
                 end
@@ -1096,6 +1112,16 @@ local function RestockAmmoFromVendor()
     end
 
     if not bestMerchant then return end
+
+    local expectedMinLevel = GetExpectedVendorAmmoMinLevel()
+    if (bestMerchant.minLevel or 1) < expectedMinLevel then
+        print(format("|cff33ff66QuiverMaster:|r |cffffaa00Auto-buy skipped|r — vendor only sells %s (Req Lvl %d, below your Lvl %d tier). Opened manual card.", bestMerchant.name, bestMerchant.minLevel or 1, expectedMinLevel))
+        if RefreshManualVendorCard then
+            if manualVendorCard then manualVendorCard.preferUpgrade = nil end
+            RefreshManualVendorCard(false, true)
+        end
+        return
+    end
 
     local stackCap = bestMerchant.stackSize or 200
     local vendorTotal, vendorInBags = 0, 0
@@ -1299,10 +1325,8 @@ local function GetMerchantCompatibleAmmo()
     return bestUpgrade or matchingEquipped or bestOverall, bestUpgrade, matchingEquipped
 end
 
-local manualVendorCard
-local RefreshManualVendorCard
-
 local function BuildManualVendorCard()
+
     if manualVendorCard then return end
     local f = CreateFrame("Frame", "QuiverMasterManualVendorCard", UIParent, "BackdropTemplate")
     f:SetWidth(376)
@@ -1455,7 +1479,17 @@ local function BuildManualVendorCard()
         local toBuy = f.pendingRounds or 0
         if not target or toBuy <= 0 then return end
 
+        if f.isLowTierWarning and not f.lowTierConfirmed then
+            f.lowTierConfirmed = true
+            f.buyBtn:SetBackdropColor(0.24, 0.12, 0.04, 0.98)
+            f.buyBtn:SetBackdropBorderColor(1.0, 0.55, 0.10, 1.0)
+            f.buyBtn.fs:SetText(format("|cffff9922Confirm (%d)|r", toBuy))
+            return
+        end
+        f.lowTierConfirmed = false
+
         local batchSize = target.stackSize or 200
+
         local firstBatch = (f.pendingTopOff and f.pendingTopOff > 0) and f.pendingTopOff or batchSize
         local remaining = toBuy
         local bought = 0
@@ -1495,13 +1529,21 @@ local function BuildManualVendorCard()
     end
 end
 
-RefreshManualVendorCard = function(fromSlider)
-    if not QuiverMasterDB or not QuiverMasterDB.enabled or (QuiverMasterDB.restockQuiverCap or 0) > 0 then
+RefreshManualVendorCard = function(fromSlider, forceShow)
+    if forceShow ~= nil and manualVendorCard then
+        manualVendorCard.forcedByFallback = forceShow
+    end
+    local isForced = manualVendorCard and manualVendorCard.forcedByFallback
+
+    if not QuiverMasterDB or not QuiverMasterDB.enabled or ((QuiverMasterDB.restockQuiverCap or 0) > 0 and not isForced) then
         if manualVendorCard then manualVendorCard:Hide() end
         return
     end
     if not MerchantFrame or not MerchantFrame:IsShown() then
-        if manualVendorCard then manualVendorCard:Hide() end
+        if manualVendorCard then
+            manualVendorCard.forcedByFallback = false
+            manualVendorCard:Hide()
+        end
         return
     end
 
@@ -1512,6 +1554,13 @@ RefreshManualVendorCard = function(fromSlider)
     end
 
     BuildManualVendorCard()
+    if forceShow ~= nil then
+        manualVendorCard.forcedByFallback = forceShow
+    end
+    if not fromSlider then
+        manualVendorCard.lowTierConfirmed = false
+    end
+
     local theme = GetThemeConfig(QuiverMasterDB.hudTheme or "emerald")
     manualVendorCard:SetBackdropColor(unpack(theme.bg))
     manualVendorCard:SetBackdropBorderColor(theme.border[1], theme.border[2], theme.border[3], math.max(0.45, theme.border[4] or 1))
@@ -1528,15 +1577,32 @@ RefreshManualVendorCard = function(fromSlider)
     local chosen = (upgradeAmmo and manualVendorCard.preferUpgrade and upgradeAmmo) or currentAmmo or defaultAmmo
     manualVendorCard.activeAmmo = chosen
 
+    local expectedMinLevel = GetExpectedVendorAmmoMinLevel()
+    local isUnderleveled = ((chosen.minLevel or 1) < expectedMinLevel)
+    manualVendorCard.isLowTierWarning = isUnderleveled
+
     if upgradeAmmo then
         manualVendorCard.upgradeBanner:Show()
+        manualVendorCard.upgradeBanner:SetBackdropColor(0.14, 0.11, 0.04, 0.95)
+        manualVendorCard.upgradeBanner:SetBackdropBorderColor(1.0, 0.78, 0.15, 0.95)
+        manualVendorCard.useUpgradeBtn:Show()
         manualVendorCard.upgradeText:SetText(format("|cffffd100Upgrade:|r %s (Lvl %d)", upgradeAmmo.link, upgradeAmmo.minLevel))
         manualVendorCard.useUpgradeBtn.fs:SetText(manualVendorCard.preferUpgrade and "|cff33ff66Selected|r" or "|cffffd100Switch|r")
         manualVendorCard.useUpgradeBtn:SetScript("OnClick", function()
             manualVendorCard.preferUpgrade = not manualVendorCard.preferUpgrade
             RefreshManualVendorCard()
         end)
-              manualVendorCard.ammoRow:ClearAllPoints()
+        manualVendorCard.ammoRow:ClearAllPoints()
+        manualVendorCard.ammoRow:SetPoint("TOPLEFT", 10, -60)
+        manualVendorCard.ammoRow:SetPoint("TOPRIGHT", -10, -60)
+        manualVendorCard:SetHeight(172)
+    elseif isUnderleveled then
+        manualVendorCard.upgradeBanner:Show()
+        manualVendorCard.upgradeBanner:SetBackdropColor(0.20, 0.08, 0.04, 0.95)
+        manualVendorCard.upgradeBanner:SetBackdropBorderColor(1.0, 0.45, 0.10, 0.95)
+        manualVendorCard.useUpgradeBtn:Hide()
+        manualVendorCard.upgradeText:SetText(format("|cffff6622Low-Tier Ammo:|r Req Lvl %d (below Lvl %d tier)", chosen.minLevel or 1, expectedMinLevel))
+        manualVendorCard.ammoRow:ClearAllPoints()
         manualVendorCard.ammoRow:SetPoint("TOPLEFT", 10, -60)
         manualVendorCard.ammoRow:SetPoint("TOPRIGHT", -10, -60)
         manualVendorCard:SetHeight(172)
@@ -1580,7 +1646,7 @@ RefreshManualVendorCard = function(fromSlider)
 
     manualVendorCard.ammoIcon:SetTexture(chosen.icon)
     manualVendorCard.ammoTitle:SetText(chosen.link)
-    manualVendorCard.ammoStock:SetText(format("|cff8b929eOwned:|r |cffffffff%d|r  |cff6c727d/|r  |cff8b929eFree Slots:|r |cff33ff66%d|r", ownedChosen, totalFreeSlots))
+    manualVendorCard.ammoStock:SetText(format("|cff8b929eOwned:|r |cffffffff%d|r  |cff6c727d|||r  |cff8b929eQuiver Free:|r |cff33ff66%d|r  |cff6c727d|||r  |cff8b929eBag Free:|r |cff5cc8ff%d|r", ownedChosen, freeQ, freeB))
 
     if partialTopOff > 0 then
         manualVendorCard.topOffCb.Text:SetText(format("Top off (+%d)", partialTopOff))
@@ -1649,14 +1715,26 @@ RefreshManualVendorCard = function(fromSlider)
     if totalBuyRounds <= 0 then
         manualVendorCard.buyBtn:Disable()
         manualVendorCard.buyBtn:SetAlpha(0.45)
+        manualVendorCard.buyBtn:SetBackdropColor(0.08, 0.18, 0.11, 0.98)
+        manualVendorCard.buyBtn:SetBackdropBorderColor(0.20, 0.85, 0.48, 1.0)
         manualVendorCard.buyBtn.fs:SetText("Select Amount")
     elseif not canAfford then
         manualVendorCard.buyBtn:Disable()
         manualVendorCard.buyBtn:SetAlpha(0.45)
+        manualVendorCard.buyBtn:SetBackdropColor(0.08, 0.18, 0.11, 0.98)
+        manualVendorCard.buyBtn:SetBackdropBorderColor(0.20, 0.85, 0.48, 1.0)
         manualVendorCard.buyBtn.fs:SetText("|cffff4444Not Enough Gold|r")
+    elseif isUnderleveled and not manualVendorCard.lowTierConfirmed then
+        manualVendorCard.buyBtn:Enable()
+        manualVendorCard.buyBtn:SetAlpha(1.0)
+        manualVendorCard.buyBtn:SetBackdropColor(0.20, 0.10, 0.04, 0.98)
+        manualVendorCard.buyBtn:SetBackdropBorderColor(1.0, 0.55, 0.10, 1.0)
+        manualVendorCard.buyBtn.fs:SetText(format("|cffffaa22Low Tier (%d)|r", totalBuyRounds))
     else
         manualVendorCard.buyBtn:Enable()
         manualVendorCard.buyBtn:SetAlpha(1.0)
+        manualVendorCard.buyBtn:SetBackdropColor(0.08, 0.18, 0.11, 0.98)
+        manualVendorCard.buyBtn:SetBackdropBorderColor(0.20, 0.85, 0.48, 1.0)
         manualVendorCard.buyBtn.fs:SetText(format("|cff33ff66Buy %d Rounds|r", totalBuyRounds))
     end
 
@@ -3252,7 +3330,11 @@ QM:SetScript("OnEvent", function(_, event, arg1)
             end
         end)
     elseif event == "MERCHANT_CLOSED" then
-        if manualVendorCard then manualVendorCard:Hide() end
+        if manualVendorCard then
+            manualVendorCard.forcedByFallback = false
+            manualVendorCard.lowTierConfirmed = false
+            manualVendorCard:Hide()
+        end
     end
 end)
 
