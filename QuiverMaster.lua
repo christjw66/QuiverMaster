@@ -1197,7 +1197,7 @@ local function RestockAmmoFromVendor()
     local boughtSoFar = 0
     local firstBatch = (partialTopOff > 0) and partialTopOff or maxBatch
 
-    local function FinishRestock()
+     local function FinishRestock()
         if cappedByGold then
             print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (limited by gold / reserve).", boughtSoFar, bestMerchant.name))
         elseif cappedBySpace then
@@ -1205,6 +1205,11 @@ local function RestockAmmoFromVendor()
         else
             print(format("|cff33ff66QuiverMaster:|r Restocked %dx %s (up to %d).", boughtSoFar, bestMerchant.name, targetRounds))
         end
+        C_Timer.After(0.3, function()
+            if not InCombat() then
+                ShuffleOverflowToQuiver()
+            end
+        end)
     end
 
     local function BuyNextBatch()
@@ -1741,46 +1746,76 @@ RefreshManualVendorCard = function(fromSlider, forceShow)
     manualVendorCard:Show()
 end
 
-local function ShuffleOverflowToQuiver()
-    shufflePending = false
-    if not (QuiverMasterDB and QuiverMasterDB.enabled and QuiverMasterDB.autoShuffle) then return end
-    if InCombat() or UnitIsDeadOrGhost("player") or CursorHasItem() then return end
+local shuffleCallbacks = {}
 
-    local kind = GetWeaponAmmoKind()
-    if not kind then return end
+local function RunShuffleCallbacks()
+    if #shuffleCallbacks == 0 then return end
+    local pending = shuffleCallbacks
+    shuffleCallbacks = {}
+    for _, fn in ipairs(pending) do
+        fn()
+    end
+end
+
+local function ShuffleOverflowToQuiver(onDone)
+    if type(onDone) == "function" then
+        table.insert(shuffleCallbacks, onDone)
+    end
+    shufflePending = false
+    if not (QuiverMasterDB and QuiverMasterDB.enabled and QuiverMasterDB.autoShuffle) then
+        RunShuffleCallbacks()
+        return
+    end
+    if InCombat() or UnitIsDeadOrGhost("player") or CursorHasItem() then
+        RunShuffleCallbacks()
+        return
+    end
 
     local sawLocked = false
     local partials = {}
-    for bag = 1, (NUM_BAG_SLOTS or 4) do
-        if IsQuiverBag(bag, kind) then
-            local numSlots = C_Container.GetContainerNumSlots(bag) or 0
-            for slot = 1, numSlots do
-                local info = C_Container.GetContainerItemInfo(bag, slot)
-                if info and info.itemID then
-                    if info.isLocked then
-                        sawLocked = true
-                    else
-                        local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(info.itemID)
-                        if classID == PROJECTILE and subClassID == kind then
-                            local maxStack = C_Item.GetItemMaxStackSizeByID(info.itemID) or 200
-                            local count = info.stackCount or 1
-                            if count < maxStack then
-                                if partials[info.itemID] then
-                                    local first = partials[info.itemID]
-                                    local src, dst = first, { bag = bag, slot = slot, count = count }
-                                    if count < first.count then
-                                        src, dst = dst, first
+
+    -- PHASE 1: Consolidate ALL partial projectile stacks across all bags/quivers regardless of equipped weapon
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        local isSpecializedBag = (bag >= 1 and GetEquippedBagFamily(bag) ~= 0)
+        local numSlots = C_Container.GetContainerNumSlots(bag) or 0
+        for slot = 1, numSlots do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and info.itemID then
+                if info.isLocked then
+                    sawLocked = true
+                else
+                    local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(info.itemID)
+                    if classID == PROJECTILE then
+                        local maxStack = C_Item.GetItemMaxStackSizeByID(info.itemID) or 200
+                        local count = info.stackCount or 1
+                        if count < maxStack then
+                            if partials[info.itemID] then
+                                local first = partials[info.itemID]
+                                local second = { bag = bag, slot = slot, count = count, isSpecializedBag = isSpecializedBag }
+                                local src, dst = first, second
+
+                                -- Always merge INTO the quiver/pouch stack first; otherwise merge smaller into larger
+                                if first.isSpecializedBag ~= second.isSpecializedBag then
+                                    if first.isSpecializedBag then
+                                        src, dst = second, first
+                                    else
+                                        src, dst = first, second
                                     end
-                                    C_Container.PickupContainerItem(src.bag, src.slot)
-                                    if CursorHasItem() then
-                                        C_Container.PickupContainerItem(dst.bag, dst.slot)
-                                        if CursorHasItem() then ClearCursor() end
-                                        C_Timer.After(0.25, ShuffleOverflowToQuiver)
-                                        return
-                                    end
-                                else
-                                    partials[info.itemID] = { bag = bag, slot = slot, count = count }
+                                elseif count < first.count then
+                                    src, dst = second, first
                                 end
+
+                                C_Container.PickupContainerItem(src.bag, src.slot)
+                                if CursorHasItem() then
+                                    C_Container.PickupContainerItem(dst.bag, dst.slot)
+                                    if CursorHasItem() then ClearCursor() end
+                                    C_Timer.After(0.25, ShuffleOverflowToQuiver)
+                                    return
+                                else
+                                    sawLocked = true
+                                end
+                            else
+                                partials[info.itemID] = { bag = bag, slot = slot, count = count, isSpecializedBag = isSpecializedBag }
                             end
                         end
                     end
@@ -1789,27 +1824,21 @@ local function ShuffleOverflowToQuiver()
         end
     end
 
-    local targetBag
-    for bag = 1, (NUM_BAG_SLOTS or 4) do
-        if IsQuiverBag(bag, kind) then
-            local free = C_Container.GetContainerNumFreeSlots(bag) or 0
-            if free > 0 then
-                targetBag = bag
-                break
+    -- PHASE 2: Move any projectile stack from normal bags into a matching quiver/pouch with free space
+    local function FindFreeSpecializedBag(ammoSubClass)
+        for bag = 1, (NUM_BAG_SLOTS or 4) do
+            if IsQuiverBag(bag, ammoSubClass) then
+                local free = C_Container.GetContainerNumFreeSlots(bag) or 0
+                if free > 0 then
+                    return bag
+                end
             end
         end
-    end
-    if not targetBag then
-        if sawLocked then
-            C_Timer.After(0.3, ShuffleOverflowToQuiver)
-            return
-        end
-        UpdateTrackingAndHUD()
-        return
+        return nil
     end
 
     for bag = 0, (NUM_BAG_SLOTS or 4) do
-        if not IsQuiverBag(bag, kind) then
+        if bag == 0 or GetEquippedBagFamily(bag) == 0 then
             local numSlots = C_Container.GetContainerNumSlots(bag) or 0
             for slot = 1, numSlots do
                 local info = C_Container.GetContainerItemInfo(bag, slot)
@@ -1818,18 +1847,23 @@ local function ShuffleOverflowToQuiver()
                         sawLocked = true
                     else
                         local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(info.itemID)
-                        if classID == PROJECTILE and subClassID == kind then
-                            C_Container.PickupContainerItem(bag, slot)
-                            if CursorHasItem() then
-                                for qSlot = 1, (C_Container.GetContainerNumSlots(targetBag) or 0) do
-                                    if not C_Container.GetContainerItemInfo(targetBag, qSlot) then
-                                        C_Container.PickupContainerItem(targetBag, qSlot)
-                                        if CursorHasItem() then ClearCursor() end
-                                        C_Timer.After(0.25, ShuffleOverflowToQuiver)
-                                        return
+                        if classID == PROJECTILE then
+                            local targetBag = FindFreeSpecializedBag(subClassID)
+                            if targetBag then
+                                C_Container.PickupContainerItem(bag, slot)
+                                if CursorHasItem() then
+                                    for qSlot = 1, (C_Container.GetContainerNumSlots(targetBag) or 0) do
+                                        if not C_Container.GetContainerItemInfo(targetBag, qSlot) then
+                                            C_Container.PickupContainerItem(targetBag, qSlot)
+                                            if CursorHasItem() then ClearCursor() end
+                                            C_Timer.After(0.25, ShuffleOverflowToQuiver)
+                                            return
+                                        end
                                     end
+                                    if CursorHasItem() then ClearCursor() end
+                                else
+                                    sawLocked = true
                                 end
-                                if CursorHasItem() then ClearCursor() end
                             end
                         end
                     end
@@ -1844,12 +1878,28 @@ local function ShuffleOverflowToQuiver()
     end
 
     UpdateTrackingAndHUD()
+    RunShuffleCallbacks()
 end
 
-local function QueueShuffle()
+
+local SHUFFLE_DELAY = 3.0 -- seconds after leaving combat / bag changes before pushing overflow ammo to quiver
+
+local function QueueShuffle(delay, onDone)
+    if InCombat() then
+        if type(onDone) == "function" then onDone() end
+        return
+    end
+    if delay == 0 then
+        shufflePending = false
+        ShuffleOverflowToQuiver(onDone)
+        return
+    end
+    if type(onDone) == "function" then
+        table.insert(shuffleCallbacks, onDone)
+    end
     if shufflePending then return end
     shufflePending = true
-    C_Timer.After(0.4, ShuffleOverflowToQuiver)
+    C_Timer.After(delay or SHUFFLE_DELAY, ShuffleOverflowToQuiver)
 end
 
 local function FinishCombatTracking()
@@ -3305,10 +3355,14 @@ QM:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "PLAYER_TARGET_CHANGED" or event == "UNIT_FACTION" then
         UpdateTrackingAndHUD()
     elseif event == "BAG_UPDATE_DELAYED" then
-        QueueShuffle()
+        if not InCombat() then
+            QueueShuffle()
+        end
         UpdateTrackingAndHUD()
     elseif event == "UNIT_INVENTORY_CHANGED" and arg1 == "player" then
-        QueueShuffle()
+        if not InCombat() then
+            QueueShuffle()
+        end
         UpdateTrackingAndHUD()
     elseif event == "PLAYER_REGEN_DISABLED" then
         combatStart = GetTime()
@@ -3316,18 +3370,21 @@ QM:SetScript("OnEvent", function(_, event, arg1)
         UpdateTrackingAndHUD()
     elseif event == "PLAYER_REGEN_ENABLED" then
         FinishCombatTracking()
-        QueueShuffle()
+        QueueShuffle(SHUFFLE_DELAY)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         UpdateTrackingAndHUD()
-    elseif event == "MERCHANT_SHOW" then
-        ShuffleOverflowToQuiver()
-        C_Timer.After(0.35, function()
-            if QuiverMasterDB and (QuiverMasterDB.restockQuiverCap or 0) > 0 then
-                RestockAmmoFromVendor()
-            elseif RefreshManualVendorCard then
-                if manualVendorCard then manualVendorCard.preferUpgrade = nil end
-                RefreshManualVendorCard()
-            end
+     elseif event == "MERCHANT_SHOW" then
+        C_Timer.After(0.15, function()
+            if not MerchantFrame or not MerchantFrame:IsShown() then return end
+            ShuffleOverflowToQuiver(function()
+                if not MerchantFrame or not MerchantFrame:IsShown() then return end
+                if QuiverMasterDB and (QuiverMasterDB.restockQuiverCap or 0) > 0 then
+                    RestockAmmoFromVendor()
+                elseif RefreshManualVendorCard then
+                    if manualVendorCard then manualVendorCard.preferUpgrade = nil end
+                    RefreshManualVendorCard()
+                end
+            end)
         end)
     elseif event == "MERCHANT_CLOSED" then
         if manualVendorCard then
